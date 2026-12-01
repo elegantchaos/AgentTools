@@ -19,6 +19,7 @@ PR #14 merged and is released as 4.0.0. Return point: merge elegantchaos/Agents#
 | Retire paired worktrees | A paired validation worktree is removed or pruned when its development worktree goes away. | Open question in the [Validation Design](Extras/Documentation/Validation%20Design.md). |
 | Sandbox setup for paired worktrees | `agt worktree create` and `agt prepare` create and prepare the paired worktree, so the first committed validation in a sandbox does not need Git metadata writes. | Candidate, from the PR #14 review. |
 | Checks test device | Manual checks and UI tests run on a second test device per platform while validation uses the first, so neither waits for the other, as described below. | Candidate, from Bookish PR 159 on 26 November 2026. Not scheduled. |
+| Build and run commands | An agent in a sandbox can build a product scheme and launch the result through `agt`, without stepping outside its sandbox, as described below. | Candidate, from Bookish S10 on 19 November 2026. |
 
 ## Follow-Up: Reuse Recorded Validation Passes
 
@@ -55,3 +56,11 @@ A submodule package's own tests are then skipped when its commit has a recorded 
 **Alternatives.** Testing on clones, as parallel testing does, isolates every run but boots a clone each time and needs cleanup after a crash; worth measuring before ruling out. Using any other simulator on the same OS works today but loses device consistency.
 
 **Open questions.** How agents and UI test runs find the twin, perhaps through an `agt` command that reports it; and whether two runs that both want the twin need a lock or an in-use check.
+
+## Candidate: Build And Run Commands
+
+An agent that needs to build an app and launch it, to check a change by hand or to hand it to Sam, has no `agt` command for it. A bare `xcodebuild build` inside an agent sandbox fails: Xcode evaluates each package manifest under its own `sandbox-exec`, and macOS refuses `sandbox_apply` inside an already sandboxed process, so package resolution fails for every package. The run also logs a stream of CoreSimulator errors, which are noise even for a macOS-only build. `agt validate` already turns these nested sandboxes off, so the agent ends up running `xcodebuild` outside its sandbox instead.
+
+**Proposal.** `agt build` builds a product scheme for a platform and configuration, with the same nested-sandbox handling and DerivedData layout as validation, and prints the path of the built product. `agt run` builds, then launches the product with any launch arguments: a macOS app with `open`, and an iOS app on a booted simulator. Launch Services is blocked inside agent sandboxes, but `agt` already runs outside them through the sandbox exclusions `agt sandbox configure` sets, so `run` can launch the app too.
+
+**Open questions.** Whether `build` should reuse validation's DerivedData, so a build after validation is incremental; and whether `run` overlaps with `agt vm launch` enough to share code.
