@@ -23,7 +23,20 @@ agt <command>
 
 Show the installed version with `agt --version`.
 
-`agt refresh`, `agt rules` and `agt skills` use `~/.local/share/agents` by default and can run from any directory. Set `AGENTS_REPO_ROOT` to use a different checkout. The default checkout must contain `skills/`, `runtimes/` and `COMMON.md`. Run `agt format` and `agt validate` from the root of the Swift repository being checked. `agt sandbox configure`, `agt calendar` and `agt ui` run anywhere. `agt vm` reads its settings from the repository it runs in, when there is one, and otherwise from your own configuration.
+`agt refresh`, `agt rules` and `agt skills` use `~/.local/share/agents` by default and can run from any directory. Set `AGENTS_REPO_ROOT` to use a different checkout. The default checkout must contain `skills/`, `runtimes/` and `COMMON.md`. Run `agt format` and `agt validate` from the root of the Swift repository being checked. `agt sandbox configure`, `agt calendar` and `agt ui` run anywhere. `agt links` runs anywhere inside a Git checkout. `agt vm` reads its settings from the repository it runs in, when there is one, and otherwise from your own configuration.
+
+### Local Claude Code
+
+From a terminal, launch Claude Code against an Ollama server already running at `http://127.0.0.1:11434`:
+
+```shell
+agt claude
+agt claude --model qwen3.6:35b-a3b-q4_K_M
+```
+
+The launcher reads the installed models at startup and shows them by their Ollama IDs in `/model`. It starts with the saved model when installed and falls back to `gpt-oss:20b`. Use `--model` to choose a model for one launch.
+
+Sessions use a short system prompt and have no tools. The launcher runs in your current directory and keeps its own Claude profile under `~/Library/Application Support/AgentTools/ClaudeOllama`. Onboarding, workspace trust, and session history persist there. Claude reads model preferences, effort, and any thinking or token limits you set from `.claude/settings.json` in that profile. For your hosted models and regular configuration, run `claude`.
 
 ### Refresh
 
@@ -33,7 +46,7 @@ Bring this machine's Claude Code and Codex up to date with the Agents repository
 agt refresh
 ```
 
-It warns about plugin copies of `ensure-agt.sh` that differ from the `baseline` plugin's, runs `agt skills sync --all`, `agt skills link` and `agt sandbox configure`, then installs or refreshes every plugin in the repository's marketplace files (`.claude-plugin/marketplace.json` for Claude Code and `.agents/plugins/marketplace.json` for Codex). Each runtime's command is found on `PATH`, or else in its usual install locations, including the copies bundled with the Claude and ChatGPT apps; a runtime that is not installed is skipped. Plugin commands are printed before launch and run with `/dev/null` as input. They share `agt`'s process group so terminal output and cleanup can complete and Ctrl-C reaches the children. Every step is safe to repeat. It does not update `agt` itself.
+It runs `agt skills sync --all`, `agt skills link` and `agt sandbox configure`, then installs or refreshes every plugin in the repository's marketplace files (`.claude-plugin/marketplace.json` for Claude Code and `.agents/plugins/marketplace.json` for Codex). Each runtime's command is found on `PATH`, or else in its usual install locations, including the copies bundled with the Claude and ChatGPT apps; a runtime that is not installed is skipped. Plugin commands are printed before launch and run with `/dev/null` as input. They share `agt`'s process group so terminal output and cleanup can complete and Ctrl-C reaches the children. Every step is safe to repeat. It does not update `agt` itself; `mint install elegantchaos/AgentTools` does.
 
 ### Rules
 
@@ -174,6 +187,29 @@ Settings come from the `vm` key of the project's `.agt/local/config.json` and `.
 
 These are the defaults, except `scheme`, which defaults to the first of `validate.schemes`. Relative paths are relative to the repository, and `~` to your home. ssh and scp use only the configured key and known hosts file, never `~/.ssh`, in batch mode. Clones share the base image's host key but can reuse each other's addresses, so `start` forgets any key recorded for the new clone's address in that file, and the clone's key is accepted on first contact. An agent's sandbox blocks tart and ssh to the clone, so run `agt vm` outside it.
 
+### Links
+
+Check the relative links in a repository's tracked Markdown files:
+
+```shell
+agt links
+```
+
+Each link whose target does not exist is reported on one line as `file:line` with the destination as written, and the command exits non-zero when there are any. Paths are compared with Git's own listing, including inside checked-out submodules, so a link that differs from its target only by case is broken, as it would be on GitHub. Markdown escapes, character references and percent-encoded paths are decoded, and a leading `/` means the repository root. Inline links and reference definitions can continue onto the next line. Links in fenced code blocks and code spans, including multiline spans, absolute URLs, `mailto:` links and same-document anchors are ignored. A link into a submodule that is not checked out is listed as unverified and does not fail the check.
+
+When a change moves or removes a file, journal entries and reviews that linked to it should keep showing what their author cited. Repair them with:
+
+```shell
+agt links --fix-history --dry-run
+agt links --fix-history
+```
+
+This rewrites broken links only in historical records: the documents under `Extras/Journal` and `Extras/Reviews`, or under the files and folders named after the options. Each broken link becomes a GitHub permalink, `https://github.com/<owner>/<repo>/blob/<commit>/<path>`, with the owner and repository taken from the `origin` remote. Any `#anchor` is kept, and the link text is unchanged.
+
+The commit is the first one on the current branch where the document carried the link and the target existed. The document's renames are followed, and the target is looked for where the link pointed from the document's location at that commit. A link whose spelling was adjusted when its document moved is recognised by the target it named. A link that never resolved uses the parent of the commit that removed the target, and the report says so. A link whose target never existed is left as written and reported as unresolved. Only commits reachable from the current branch are used, so the permalinks survive a merge.
+
+Broken links in other documents are never rewritten. They are reported for a person to point at the target's current home. `--dry-run` prints each link, the commit and path it resolves to, and how, without changing files. History repair needs full history and stops in a shallow clone; run `git fetch --unshallow` first.
+
 ### Format and Validate
 
 Before starting work in a new checkout, prepare the dependencies that validation will use:
@@ -252,7 +288,7 @@ Validation checks this coverage. A package whose test targets a product scheme r
 
 A package tested separately runs through a shared scheme for it in the workspace when that scheme runs all of its tests, and the package is a workspace member. Otherwise it runs with SwiftPM on macOS, and on other platforms with `xcodebuild` in the package's own directory, using the scheme Xcode creates for the package; a package with no such scheme is reported as skipped on that platform. Xcode's generated package schemes have a test action only when the package is opened on its own, never inside a workspace, so they are not used through the workspace.
 
-Tests on iOS, tvOS, watchOS, and visionOS run on a simulator: the platform's test device for its newest installed runtime, named `Test <device> <version>`, such as `Test iPhone 27.2`. The devices are `iPhone` (or `iPad`), `TV`, `Watch`, and `Vision`. When the newest runtime has no test device, validation creates one and reports it, choosing the device the App Store asks screenshots for: the newest iPhone Pro Max, 13-inch iPad Pro, Apple TV 4K at 4K, or Apple Watch Ultra. If that fails, it reports why and uses a test device for an older runtime, or else the first simulator with the newest OS. A platform without an available simulator is reported as skipped.
+Tests on iOS, tvOS, watchOS, and visionOS run on a simulator: the platform's test device for its newest installed runtime that the selected Xcode's simulator SDK can test, named `Test <device> <version>`, such as `Test iPhone 27.2`. The devices are `iPhone` (or `iPad`), `TV`, `Watch`, and `Vision`. When the newest runtime has no test device, validation creates one and reports it, choosing the device the App Store asks screenshots for: the newest iPhone Pro Max, 13-inch iPad Pro, Apple TV 4K at 4K, or Apple Watch Ultra. If that fails, it reports why and uses a test device for an older runtime, or else the first simulator with the newest OS. A platform without an available simulator is reported as skipped.
 
 Xcode products build and test with `xcodebuild`. A Swift package product builds and tests with SwiftPM on macOS, because Xcode runs a package's build plugins only for its all-targets scheme, and with `xcodebuild` on other platforms. Either way, validation trusts package plugins and macros without Xcode's interactive prompt, as `swift build` does.
 
@@ -323,11 +359,14 @@ The three locations are:
 
 `agt sandbox configure` also allows writes to the Agents checkout that maintenance commands use, `AGENTS_REPO_ROOT` or `~/.local/share/agents`, so agents working in other projects can update the shared guidance. Validation does not need it.
 
-To configure them by hand for Claude Code, add them to `sandbox.filesystem.allowWrite` in `~/.claude/settings.json`:
+For Claude Code, it also lists `agt` and `rt` in `sandbox.excludedCommands`, by name and by the path Mint installs them at, so Claude runs them outside its sandbox. Writable paths are not enough for full validation: it drives iOS simulators, and no agent sandbox lets a command reach the simulator service. Claude keeps a call sandboxed when any part of it is not excluded, so run `agt` on its own; a `cd … &&` prefix, a pipe or a redirect to a file keeps it inside. Codex runs commands outside its sandbox through allow rules instead, which the Agents repository's shared rules provide.
+
+To configure them by hand for Claude Code, add the paths to `sandbox.filesystem.allowWrite`, and the commands to `sandbox.excludedCommands`, in `~/.claude/settings.json`:
 
 ```json
 {
   "sandbox": {
+    "excludedCommands": ["agt *", "rt *", "/Users/you/.mint/bin/agt *", "/Users/you/.mint/bin/rt *"],
     "filesystem": {
       "allowWrite": ["~/Library/Caches/org.swift.swiftpm", "/var/folders/.../C/clang/ModuleCache", "/var/folders/.../T", "~/.local/share/agents"]
     }
@@ -357,4 +396,4 @@ swift build
 swift test
 ```
 
-CI workflows are generated by SwiftWorkflowBuilder from `.swift-ci.json` with `swift ci generate`. The matrix tests every compiler from the Swift 6.2 tools-version minimum to the latest, not only the first and last. `XcodeCompatibility.yml` is maintained by hand. Regenerating also adds a badge header to this README; remove it.
+Generate the release test workflow with `swift ci generate`. The `swiftLatest` entry in `.swift-ci.json` selects the latest stable Swift version known to SwiftWorkflowBuilder at generation time. Run the hand-maintained `XcodeCompatibility.yml` manually to check that an Xcode 27 build also runs on macOS 26.

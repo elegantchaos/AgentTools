@@ -1,5 +1,29 @@
 # Development Journal
 
+- [2026-11-26 Checks Test Device](2026-11-26-checks-test-device.md) — Recorded a roadmap candidate: a persistent twin of each validation test device for UI tests and manual checks, so they need not wait for validation. Not implemented.
+
+- [2026-11-24 Preferences for the Local Claude Profile](2026-11-24-claude-profile-preferences.md) — Restored the saved local model and let Claude use the profile's effort and token settings. Verified with loopback and terminal probes and targeted validation.
+
+- [2026-11-20 Persistent Local Claude Profile](2026-11-20-claude-local-profile.md) — `agt claude` keeps onboarding and workspace trust in its own profile. Verified with two launches in a scratch home.
+
+- [2026-11-20 Drop the ensure-agt.sh Drift Check](2026-11-20-drop-helper-copies.md) — `agt refresh` no longer checks copies of `ensure-agt.sh`, which the Agents repository has deleted; `agt` Is the Agents Repository's Only Dependency (0006) revised to drop the bootstrap exception.
+
+- [2026-11-20 Local Claude Code Launcher](2026-11-20-claude-ollama-launcher.md) — Added `agt claude` with a temporary configuration and a picker populated from the local Ollama catalog. Targeted validation and a terminal picker smoke test passed.
+
+- [2026-11-18 AgentTools 4.2.0](2026-11-18-release-4.2.0.md) — Release of PR #18's Claude Code sandbox exclusions for `agt` and `rt`; full local validation passed, and a timed-out CI job was re-run before merging.
+
+- [2026-11-18 Run agt Outside Claude Code's Sandbox](2026-11-18-claude-excluded-commands.md) — A sandboxed probe showed full validation cannot run inside an agent sandbox, as simulators are unreachable there; `agt sandbox configure` now lists `agt` and `rt` in Claude Code's `sandbox.excludedCommands`; targeted validation passed all 323 tests.
+
+- [2026-11-17 AgentTools 4.1.0](2026-11-17-release-4.1.0.md) — Release preparation for PR #17's Markdown link checking and historical repair; full validation passed all 321 tests, with merge, publication and local Mint installation authorised.
+
+- [2026-11-17 PR #17 Review Fixes](2026-11-17-pr17-review-fixes.md) — Addressed all six findings with regression coverage, including multiline Markdown, target additions and merge history, escaped destinations and nested submodules; targeted and full macOS validation passed all 321 tests on `068d543`, and the rebuilt command resolves the repository's four known historical links in a dry run.
+
+- [2026-11-16 PR #17 Review](2026-11-16-pr17-review.md) — Six reproduced defects in history selection, Markdown parsing and submodule indexing; addressed in the 17 November follow-up, with validation recorded there.
+
+- [2026-11-16 Markdown Link Check And History Repair](2026-11-16-markdown-links.md) — `agt links` reports broken relative Markdown links, and `--fix-history` turns broken links in journal entries and reviews into permalinks at the commit that introduced them; replayed on Bookish, it matched the prototype used for PR #140.
+
+- [2026-11-10 Simulator Runtimes Follow The Selected Xcode](2026-11-10-simulator-sdk-runtime.md) — Test simulators no longer use a runtime newer than the selected Xcode's simulator SDK.
+
 - [2026-11-09 Simulator Video Candidate](2026-11-09-simulator-video-candidate.md) — Captured a future AgentTools candidate for playable iOS Simulator recordings, with Hughes’s skill as prior art.
 
 - [2026-11-09 AgentTools 4.0.0](2026-11-09-release-4.0.0.md) — Major release of the paired-worktree validation modes from PR #14 and the lock release fix from PR #13; bare `agt validate` is now change-scoped and `--fast` is gone.
