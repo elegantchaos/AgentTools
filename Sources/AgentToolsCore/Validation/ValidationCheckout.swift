@@ -13,8 +13,15 @@ struct ValidationCheckout {
   /// Dedicated state directory, separate from targeted validation's build outputs.
   var directory: String { "\(source.workingDirectory)/.build/agt-validation" }
 
+  /// Names the validation worktree after the linked checkout's folder, or `root` for the primary checkout.
+  private var checkoutName: String {
+    let repo = URL(fileURLWithPath: source.workingDirectory, isDirectory: true)
+    let name = ValidationDiscovery.linkedWorktreeCommonDirectory(repo) == nil ? "root" : repo.lastPathComponent
+    return "\(name) (validation)"
+  }
+
   /// Stable location for incremental builds.
-  var path: String { "\(directory)/checkout" }
+  var path: String { "\(directory)/\(checkoutName)" }
 
   /// Operation and admission locks live outside the checkout being reset.
   var lockPaths: ValidationPaths { ValidationPaths(repoPath: source.workingDirectory, rootOverride: directory) }
@@ -35,10 +42,10 @@ struct ValidationCheckout {
   func materialise(commit: String) throws {
     try checkLocation()
     let files = FileManager.default
-    let marker = URL(fileURLWithPath: "\(directory)/owner")
+    let marker = URL(fileURLWithPath: "\(path).owner")
     let checkout = ValidationProcess(workingDirectory: path)
     let git = ValidationSnapshot.git
-    guard Self.resolved(path) == Self.resolved(directory) + "/checkout" else {
+    guard Self.resolved(path) == Self.resolved(directory) + "/" + checkoutName else {
       throw ToolError("Refusing a validation checkout redirected by a symbolic link: \(path)")
     }
     if !files.fileExists(atPath: path) {

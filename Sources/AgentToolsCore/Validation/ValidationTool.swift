@@ -729,21 +729,23 @@ final class ValidationTool {
   /// Returns the simulator that runs tests on each simulator platform, choosing from those available to a scheme.
   ///
   /// The newest runtime is the newest installed one that the selected Xcode's simulator SDK can test.
-  /// When a platform has no test device for that runtime, one is created, and the destinations are
-  /// listed again. Xcode can list destinations before it has loaded its simulators, so a list missing any of
-  /// `platforms` is retried once and never cached.
+  /// When a platform has no validation device for that runtime, one is created and the destinations are
+  /// listed again. Cache entries must still name a dedicated device on the current runtime.
   private func simulators(container: [String], scheme: String, platforms: [ApplePlatform], paths: ValidationPaths) throws -> [ApplePlatform: SimulatorChoice] {
     let simulatorPlatforms = platforms.filter { $0 != .macOS }
     let hasAll = { (simulators: [ApplePlatform: SimulatorChoice]) in simulatorPlatforms.allSatisfy { simulators[$0] != nil } }
+    let runtimes = try process.capture(["xcrun", "simctl", "list", "-j", "runtimes"])
+    let sdkVersions = try simulatorSDKVersions(for: simulatorPlatforms)
+    let newestOS = runtimes.status == 0 ? (try? ValidationSimulators.newestOS(runtimesJSON: runtimes.stdout, sdkVersions: sdkVersions)) ?? [:] : [:]
     let devices = try? process.capture(["xcrun", "simctl", "list", "-j", "devices"])
-    let deviceIDs = devices?.status == 0 ? try? TestSimulators.deviceIDs(devicesJSON: devices?.stdout ?? "") : nil
+    let deviceNames = devices?.status == 0 ? try? ValidationSimulators.deviceNames(devicesJSON: devices?.stdout ?? "") : nil
     let isCurrent = { (simulators: [ApplePlatform: SimulatorChoice]) in
-      hasAll(simulators) && (deviceIDs.map { ids in simulatorPlatforms.allSatisfy { simulators[$0].map { ids.contains($0.id) } ?? false } } ?? true)
+      simulatorPlatforms.allSatisfy { platform in
+        guard let simulator = simulators[platform], simulator.isCurrentDevice, simulator.os == newestOS[platform] else { return false }
+        return deviceNames?[simulator.id] == simulator.name
+      }
     }
     return try discovered("simulators \(container.joined(separator: " ")) \(scheme)", isComplete: isCurrent) {
-      let runtimes = try process.capture(["xcrun", "simctl", "list", "-j", "runtimes"])
-      let sdkVersions = try simulatorSDKVersions(for: simulatorPlatforms)
-      let newestOS = runtimes.status == 0 ? (try? TestSimulators.newestOS(runtimesJSON: runtimes.stdout, sdkVersions: sdkVersions)) ?? [:] : [:]
       func list() throws -> [ApplePlatform: SimulatorChoice] {
         var simulators: [ApplePlatform: SimulatorChoice] = [:]
         for _ in 1...2 where !hasAll(simulators) {
@@ -757,18 +759,18 @@ final class ValidationTool {
       }
 
       let simulators = try list()
-      let missing = TestSimulators.missingTestDevices(for: simulatorPlatforms, in: simulators)
+      let missing = ValidationSimulators.missingCurrentDevices(for: simulatorPlatforms, in: simulators)
       guard !missing.isEmpty, runtimes.status == 0 else { return simulators }
       var created = false
       for platform in missing {
-        created = try createTestDevice(for: platform, runtimesJSON: runtimes.stdout, sdkVersions: sdkVersions) || created
+        created = try createValidationDevice(for: platform, runtimesJSON: runtimes.stdout, sdkVersions: sdkVersions) || created
       }
       return created ? try list() : simulators
     }
   }
 
   /// Returns the version of the selected Xcode's simulator SDK for each of `platforms`, leaving out any it cannot
-  /// report, so test simulators never use a runtime newer than the tools that drive them.
+  /// report, so validation can choose a runtime compatible with the tools that drive it.
   private func simulatorSDKVersions(for platforms: [ApplePlatform]) throws -> [ApplePlatform: String] {
     var versions: [ApplePlatform: String] = [:]
     for platform in platforms {
@@ -780,11 +782,10 @@ final class ValidationTool {
     return versions
   }
 
-  /// Creates the test device for `platform`'s newest runtime that `sdkVersions` allows, returning `true` when it was
-  /// created. Failures are reported, and validation continues with the simulators that exist.
-  private func createTestDevice(for platform: ApplePlatform, runtimesJSON: String, sdkVersions: [ApplePlatform: String]) throws -> Bool {
+  /// Creates the validation device for `platform`'s newest compatible runtime, returning `true` on creation.
+  private func createValidationDevice(for platform: ApplePlatform, runtimesJSON: String, sdkVersions: [ApplePlatform: String]) throws -> Bool {
     let devices = try process.capture(["xcrun", "simctl", "list", "-j", "devices"])
-    guard devices.status == 0, let device = try? TestSimulators.newDevice(for: platform, runtimesJSON: runtimesJSON, devicesJSON: devices.stdout, sdkVersions: sdkVersions) else {
+    guard devices.status == 0, let device = try? ValidationSimulators.newDevice(for: platform, runtimesJSON: runtimesJSON, devicesJSON: devices.stdout, sdkVersions: sdkVersions) else {
       return false
     }
     let result = try process.capture(device.arguments)

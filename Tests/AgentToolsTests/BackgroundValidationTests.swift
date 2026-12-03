@@ -166,7 +166,7 @@ struct BackgroundValidationTests {
 
     try paired.checkLocation()
     try paired.materialise(commit: commit)
-    #expect(try paired.snapshotPath("Tracked.swift").hasSuffix("/.build/agt-validation/checkout/Tracked.swift"))
+    #expect(try paired.snapshotPath("Tracked.swift").hasSuffix("/.build/agt-validation/root (validation)/Tracked.swift"))
   }
 
   @Test func snapshotPathsMapIntoTheCheckoutAndCannotEscapeIt() throws {
@@ -265,6 +265,7 @@ struct BackgroundValidationTests {
     let otherPair = ValidationCheckout(source: ValidationProcess(workingDirectory: other.path))
     try otherPair.materialise(commit: initial.commit)
     try paired.materialise(commit: initial.commit)
+    #expect(otherPair.path == other.appendingPathComponent(".build/agt-validation/other (validation)").path)
     #expect(paired.path != otherPair.path)
     #expect(try git(["rev-parse", "HEAD"], in: other) == initial.commit + "\n")
     #expect(try git(["rev-parse", "HEAD"], in: root) == updated.commit + "\n")

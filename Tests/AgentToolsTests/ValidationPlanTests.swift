@@ -37,10 +37,10 @@ struct ValidationPlanTests {
     let output = """
       Available destinations for the "App" scheme:
       		{ platform:macOS, arch:arm64, id:0000, name:My Mac }
-      		{ platform:iOS Simulator, id:A, OS:26.5, name:iPhone 17 Pro }
-      		{ platform:iOS Simulator, id:B, OS:27.0, name:iPhone 18 Pro }
-      		{ platform:iOS Simulator, id:C, OS:27.0, name:iPhone 18 }
-      		{ platform:tvOS Simulator, id:D, OS:27.0, name:Apple TV 4K (3rd generation) }
+      \t\t{ platform:iOS Simulator, id:A, OS:26.5, name:Validation iPhone 26.5 }
+      \t\t{ platform:iOS Simulator, id:B, OS:27.0, name:Validation iPhone 27.0 }
+      \t\t{ platform:iOS Simulator, id:C, OS:27.0, name:Test iPhone 27.0 }
+      \t\t{ platform:tvOS Simulator, id:D, OS:27.0, name:Validation TV 27.0 }
       		{ platform:iOS, id:dvtdevice-DVTiPhonePlaceholder-iphoneos:placeholder, name:Any iOS Device }
       """
 
@@ -178,7 +178,7 @@ struct ValidationPlanTests {
         "build Tool-Package (iOS)",
         "test Tool (macOS)",
         "test Core (macOS)",
-        "test watchOS (no available simulator)",
+        "test watchOS (no validation simulator available)",
       ]
     )
     #expect(steps[0].arguments == ["swift", "build", "--package-path", "/repo", "--scratch-path", "/repo/.build/agt/swiftpm/root", "--disable-sandbox"])

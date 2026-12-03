@@ -68,6 +68,27 @@ struct DiscoveryCacheTests {
     #expect(try cache.value("answer") { 3 } == 3)
   }
 
+  /// A simulator can be replaced without changing the repository or Xcode fingerprint.
+  @Test func rediscoveringAnUnavailableSimulatorReplacesTheSavedDestination() throws {
+    let root = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let path = root.appendingPathComponent("discovery.json").path
+    let first = DiscoveryCache(path: path, fingerprint: "one")
+    let original = SimulatorChoice(platform: .iOS, id: "REMOVED", name: "Validation iPhone 27.2", os: "27.2", currentDeviceNames: ["Validation iPhone 27.2"])
+    let replacement = SimulatorChoice(platform: .iOS, id: "CURRENT", name: "Validation iPhone 27.2", os: "27.2", currentDeviceNames: ["Validation iPhone 27.2"])
+    _ = try first.value("simulator") { original }
+    try first.save()
+
+    let refreshed = DiscoveryCache(path: path, fingerprint: "one")
+    #expect(try refreshed.value("simulator", isComplete: { $0.id == replacement.id }, compute: { replacement }) == replacement)
+    #expect(refreshed.computed == 1)
+    try refreshed.save()
+
+    let reloaded = DiscoveryCache(path: path, fingerprint: "one")
+    #expect(try reloaded.value("simulator", isComplete: { $0.id == replacement.id }, compute: { original }) == replacement)
+    #expect(reloaded.reused == 1)
+  }
+
   @Test func incompleteValuesAreNotSaved() throws {
     let root = try makeTemporaryDirectory()
     defer { try? FileManager.default.removeItem(at: root) }

@@ -53,12 +53,11 @@ final class DiscoveryCache {
     return hasher.finalize().map { String(format: "%02x", $0) }.joined()
   }
 
-  /// Returns the saved value for `key`, or computes, saves, and returns it.
+  /// Returns the saved value for `key` if `isComplete` still accepts it, or computes and returns a fresh result.
   ///
-  /// Nothing is saved when `compute` throws, or when `isComplete` rejects the value, for results that can be
-  /// temporarily incomplete.
+  /// Saves a fresh result only when `compute` succeeds and `isComplete` accepts it.
   func value<T: Codable>(_ key: String, isComplete: (T) -> Bool = { _ in true }, compute: () throws -> T) throws -> T {
-    if let data = contents.entries[key], let value = try? JSONDecoder().decode(T.self, from: data) {
+    if let data = contents.entries[key], let value = try? JSONDecoder().decode(T.self, from: data), isComplete(value) {
       reused += 1
       return value
     }
