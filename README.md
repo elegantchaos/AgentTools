@@ -260,6 +260,8 @@ Bare `agt validate` uses the diff from the merge base with local `main` (falling
 
 Change-scoped and full validation require a clean checkout, including submodules, and every submodule commit must be on a remote branch, since the validation worktree fetches submodules from their remotes. Pushing to a working branch, such as `integration/<app>`, is enough. Each development checkout gets a persistent detached validation worktree under `.build/agt-validation/`. AgentTools updates only that paired checkout and reuses its build outputs. Keep the repository's `.build` directory ignored. The paired worktree's Git metadata and dependencies must be writable under the caller's permissions.
 
+The paired worktree is named `root (validation)` for the primary checkout and `name (validation)` for a linked checkout, where `name` is its directory name.
+
 #### Background validation
 
 ```shell

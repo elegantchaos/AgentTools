@@ -20,16 +20,22 @@ enum ValidationDiscovery {
   /// Linked worktrees follow Git's gitdir and commondir files so a semantic worktree name cannot change the scheme.
   static func repoName(_ repoPath: String) -> String {
     let repo = URL(fileURLWithPath: repoPath, isDirectory: true)
-    if let pointer = try? String(contentsOf: repo.appendingPathComponent(".git"), encoding: .utf8), pointer.hasPrefix("gitdir: ") {
-      let gitDir = URL(fileURLWithPath: String(pointer.dropFirst("gitdir: ".count)).trimmingCharacters(in: .whitespacesAndNewlines), isDirectory: true, relativeTo: repo)
-      if let common = try? String(contentsOf: gitDir.appendingPathComponent("commondir"), encoding: .utf8) {
-        let directory = URL(fileURLWithPath: common.trimmingCharacters(in: .whitespacesAndNewlines), isDirectory: true, relativeTo: gitDir).standardizedFileURL
-        if directory.lastPathComponent == ".git" {
-          return directory.deletingLastPathComponent().lastPathComponent
-        }
-      }
+    if let directory = linkedWorktreeCommonDirectory(repo), directory.lastPathComponent == ".git" {
+      return directory.deletingLastPathComponent().lastPathComponent
     }
     return repo.lastPathComponent
+  }
+
+  /// Returns Git's shared metadata directory for a linked worktree. A primary checkout can also have a gitdir pointer.
+  static func linkedWorktreeCommonDirectory(_ repo: URL) -> URL? {
+    guard let pointer = try? String(contentsOf: repo.appendingPathComponent(".git"), encoding: .utf8), pointer.hasPrefix("gitdir: ") else {
+      return nil
+    }
+    let gitDir = URL(fileURLWithPath: String(pointer.dropFirst("gitdir: ".count)).trimmingCharacters(in: .whitespacesAndNewlines), isDirectory: true, relativeTo: repo)
+    guard let common = try? String(contentsOf: gitDir.appendingPathComponent("commondir"), encoding: .utf8) else {
+      return nil
+    }
+    return URL(fileURLWithPath: common.trimmingCharacters(in: .whitespacesAndNewlines), isDirectory: true, relativeTo: gitDir).standardizedFileURL
   }
 
   /// Returns the explicit workspace when valid, or the repository's workspace, preferring one named after the repository.
