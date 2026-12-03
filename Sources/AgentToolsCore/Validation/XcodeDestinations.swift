@@ -44,15 +44,16 @@ enum XcodeDestinations {
 
   /// Returns the simulator that runs tests on each simulator platform in `xcodebuild -showdestinations` output.
   ///
-  /// The platform's test device for its newest OS is preferred: `newestOS` gives the newest installed runtime, and
-  /// defaults to the newest OS among the destinations. Without one, a test device for an older OS is used, then the
-  /// first simulator with the newest OS. The chosen device's identifier selects it exactly for testing and booting.
+  /// Only dedicated validation devices are eligible. The preferred device for the newest runtime is chosen first,
+  /// followed by the newest older validation device. With no installed runtime information, use the newest listed OS.
   static func simulators(fromShowDestinations output: String, newestOS: [ApplePlatform: String] = [:]) -> [ApplePlatform: SimulatorChoice] {
     var available: [ApplePlatform: [(id: String, name: String, os: String)]] = [:]
     for line in output.split(separator: "\n") {
       let fields = destinationFields(String(line))
       guard let platformName = fields["platform"], let id = fields["id"], let os = fields["OS"], let name = fields["name"],
-        let platform = ApplePlatform.allCases.first(where: { $0.simulatorName == platformName })
+        let platform = ApplePlatform.allCases.first(where: { $0.simulatorName == platformName }),
+        platform.validationDeviceNames(os: os).contains(name),
+        newestOS[platform].map({ ValidationSimulators.version(os, isSupportedBy: $0) }) ?? true
       else { continue }
       available[platform, default: []].append((id, name, os))
     }
@@ -60,12 +61,10 @@ enum XcodeDestinations {
     var chosen: [ApplePlatform: SimulatorChoice] = [:]
     for (platform, simulators) in available {
       guard let newestAvailable = newest(simulators) else { continue }
-      let wanted = platform.testDeviceNames(os: newestOS[platform] ?? newestAvailable.os)
+      let wanted = platform.validationDeviceNames(os: newestOS[platform] ?? newestAvailable.os)
       let simulator =
-        wanted.lazy.compactMap { name in newest(simulators.filter { $0.name == name }) }.first
-        ?? newest(simulators.filter { platform.isTestDeviceName($0.name) })
-        ?? newestAvailable
-      chosen[platform] = SimulatorChoice(platform: platform, id: simulator.id, name: simulator.name, os: simulator.os, testDeviceNames: wanted)
+        wanted.lazy.compactMap { name in simulators.first { $0.name == name } }.first ?? newestAvailable
+      chosen[platform] = SimulatorChoice(platform: platform, id: simulator.id, name: simulator.name, os: simulator.os, currentDeviceNames: wanted)
     }
     return chosen
   }
@@ -73,7 +72,7 @@ enum XcodeDestinations {
   /// Returns the first of `simulators` with the newest OS.
   private static func newest(_ simulators: [(id: String, name: String, os: String)]) -> (id: String, name: String, os: String)? {
     simulators.reduce(nil) { best, candidate in
-      best.map { TestSimulators.version($0.os).lexicographicallyPrecedes(TestSimulators.version(candidate.os)) ? candidate : $0 } ?? candidate
+      best.map { ValidationSimulators.version($0.os).lexicographicallyPrecedes(ValidationSimulators.version(candidate.os)) ? candidate : $0 } ?? candidate
     }
   }
 

@@ -22,7 +22,7 @@ struct ValidationProject {
   let testDestinations: [ApplePlatform: String]
   /// The selected CoreSimulator device for each simulator test platform.
   var simulatorIDs: [ApplePlatform: String] = [:]
-  /// Lines describing test simulators that are not a platform's test device on its newest OS.
+  /// Lines describing validation simulators selected on an older OS.
   var simulatorNotes: [String] = []
   /// Swift packages in the repository.
   let packages: [LocalPackage]
@@ -158,7 +158,7 @@ enum ValidationPlan {
 
     for platform in ApplePlatform.hostFirst(project.testPlatforms) {
       guard let destination = project.testDestinations[platform] else {
-        steps.append(PlannedStep(title: "", summary: "test \(platform.rawValue) (no available simulator)", arguments: [], logName: "", skipped: true))
+        steps.append(PlannedStep(title: "", summary: "test \(platform.rawValue) (no validation simulator available)", arguments: [], logName: "", skipped: true))
         continue
       }
 

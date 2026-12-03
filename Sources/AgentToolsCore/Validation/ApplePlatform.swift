@@ -50,9 +50,8 @@ enum ApplePlatform: String, Codable, CaseIterable {
     }
   }
 
-  /// The device families of the simulators kept for testing on this platform, most preferred first. A test device
-  /// is named "Test", its family, and its OS version, such as `Test iPhone 27.2`.
-  var testDeviceFamilies: [String] {
+  /// The simulator families reserved for validation on this platform, most preferred first.
+  var validationDeviceFamilies: [String] {
     switch self {
       case .macOS: []
       case .iOS: ["iPhone", "iPad"]
@@ -62,14 +61,9 @@ enum ApplePlatform: String, Codable, CaseIterable {
     }
   }
 
-  /// The names of this platform's test devices for OS version `os`, most preferred first.
-  func testDeviceNames(os: String) -> [String] {
-    testDeviceFamilies.map { "Test \($0) \(os)" }
-  }
-
-  /// Returns `true` when `name` is one of this platform's test devices, for any OS version.
-  func isTestDeviceName(_ name: String) -> Bool {
-    testDeviceFamilies.contains { name.hasPrefix("Test \($0) ") }
+  /// The reserved names for OS version `os`, such as `Validation iPhone 27.2`.
+  func validationDeviceNames(os: String) -> [String] {
+    validationDeviceFamilies.map { "Validation \($0) \(os)" }
   }
 
   /// Returns platforms with macOS first, where builds are fastest and tests need no simulator, keeping the
