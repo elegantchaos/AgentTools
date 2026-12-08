@@ -332,6 +332,10 @@ Validation writes its build products and per-step logs under `.build/agt/` in th
 
 Discovery, which finds packages, workspaces, schemes, and the platforms each scheme supports, can take tens of seconds on a large project. Its results are cached in `.build/agt/discovery.json` and reused until a package manifest, `Package.resolved`, Xcode project, workspace, or scheme changes, or `agt` or the selected Xcode changes. `agt validate --clean` discards the cache along with the build products.
 
+#### Experimental Generated Test Plans
+
+Pass `--generated-test-plan --workspace Bookish.xcworkspace` to try package tests through a generated Xcode plan. The workspace and selected test plan live in `.build/agt/`. Targeted and change-scoped runs include only the selected test targets. Full runs use the configured package eligibility rules and keep product builds in the original workspace. Packages outside the generated plan use separate steps. SwiftPM-only repositories keep the ordinary validation route.
+
 Run `agt format --help` or `agt validate --help` for all options.
 
 #### In an agent sandbox

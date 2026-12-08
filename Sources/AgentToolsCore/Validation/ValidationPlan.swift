@@ -30,6 +30,10 @@ struct ValidationProject {
   var unexaminedSubmodulePackages: [String] = []
   /// The test plan to select for each product scheme that has a Full Validation plan.
   var testPlans: [String: String] = [:]
+  /// The generated plan for eligible workspace packages, when enabled.
+  var generatedWorkspaceTests: GeneratedWorkspaceTests?
+  /// Explicit test target filters for product schemes when package tests are planned separately.
+  var productTestFilters: [String: [String]] = [:]
   /// Warnings about product packages whose tests the product schemes do not fully run.
   var coverageWarnings: [String] = []
 }
@@ -46,6 +50,8 @@ struct PlannedStep: Equatable {
   let logName: String
   /// Whether the step is recorded as skipped instead of run.
   var skipped = false
+  /// Test bundles that a successful Xcode result must contain.
+  var expectedTestBundles: Set<String> = []
   /// The directory to run the command in, when not the repository.
   var workingDirectory: String?
 }
@@ -86,7 +92,9 @@ enum ValidationPlan {
 
     let summaries = project.packages.map { package -> String in
       let outcome: String
-      if let scheme = package.coveredBy {
+      if let generated = project.generatedWorkspaceTests, generated.covers(package) {
+        outcome = "tested by generated workspace plan"
+      } else if let scheme = package.coveredBy {
         outcome = "tested by scheme \(scheme)"
       } else if tested.contains(package) {
         outcome = package.scheme.map { "tested, with scheme \($0)" } ?? "tested, in its own directory"
@@ -152,9 +160,9 @@ enum ValidationPlan {
       }
     }
 
-    let tested = testedPackages(project.packages, testSubmodules: testSubmodules, excluded: excludedPackages).filter { $0.coveredBy == nil }
+    let tested = testedPackages(project.packages, testSubmodules: testSubmodules, excluded: excludedPackages).filter { $0.coveredBy == nil && project.generatedWorkspaceTests?.covers($0) != true }
     let productTests = project.productSchemes.filter(project.schemesWithTests.contains)
-    guard !productTests.isEmpty || !tested.isEmpty else { return steps }
+    guard !productTests.isEmpty || !tested.isEmpty || project.generatedWorkspaceTests != nil else { return steps }
 
     for platform in ApplePlatform.hostFirst(project.testPlatforms) {
       guard let destination = project.testDestinations[platform] else {
@@ -172,14 +180,21 @@ enum ValidationPlan {
         }
       }
       for scheme in containerSchemes {
+        var arguments = xcodebuild(scheme, destination, "test", testPlan: project.testPlans[scheme])
+        let filters = project.productTestFilters[scheme, default: []].map { "-only-testing:\($0)" }
+        arguments.insert(contentsOf: filters, at: arguments.count - 1)
         steps.append(
           PlannedStep(
             title: "Test \(scheme) on \(platform.rawValue)",
             summary: "test \(scheme) (\(platform.rawValue))",
-            arguments: xcodebuild(scheme, destination, "test", testPlan: project.testPlans[scheme]),
+            arguments: arguments,
             logName: "test_\(scheme)_\(platform.rawValue)"
           )
         )
+      }
+
+      if let generated = project.generatedWorkspaceTests {
+        steps.append(generated.step(platform: platform, destination: destination, paths: paths, sandbox: sandbox, quiet: quiet))
       }
 
       for package in tested where package.scheme == nil || usesSwiftPM(platform) {
@@ -226,7 +241,8 @@ enum ValidationPlan {
     paths: ValidationPaths,
     sandbox: EnclosingSandbox,
     disableSwiftPMSandbox: Bool,
-    quiet: Bool
+    quiet: Bool,
+    workspaceTests: Set<PackageTarget> = []
   ) -> [PlannedStep] {
     func swift(_ command: String, _ packageDir: String, _ extra: [String] = []) -> [String] {
       ValidationTool.swiftPMArguments([command], packageDir: packageDir, paths: paths, disableSandbox: disableSwiftPMSandbox) + extra
@@ -244,6 +260,12 @@ enum ValidationPlan {
       steps.append(step("build \(name) package", swift("build", directory), "build_package_\(directory)"))
     }
     for target in scope.builds {
+      let dependsOnTarget =
+        description(target.packageDirectory)?.targets.contains { test in
+          workspaceTests.contains(PackageTarget(packageDirectory: target.packageDirectory, name: test.name))
+            && (test.targetDependencies ?? []).contains(target.name)
+        } ?? false
+      if dependsOnTarget { continue }
       steps.append(step("build \(target.name)", swift("build", target.packageDirectory, ["--target", target.name]), "build_\(target.name)_\(target.packageDirectory)"))
     }
     if !scope.productSources.isEmpty, !container.isEmpty {
@@ -260,11 +282,12 @@ enum ValidationPlan {
         steps.append(step("build \(scheme) (macOS)", arguments, "build_\(scheme)_macOS"))
       }
     }
-    for directory in scope.wholePackages where description(directory)?.hasTestTargets ?? false {
+    let packagesTestedInWorkspace = Set(workspaceTests.map(\.packageDirectory))
+    for directory in scope.wholePackages where !packagesTestedInWorkspace.contains(directory) && (description(directory)?.hasTestTargets ?? false) {
       let name = description(directory)?.name ?? URL(fileURLWithPath: directory).lastPathComponent
       steps.append(step("test \(name) package", swift("test", directory), "test_package_\(directory)"))
     }
-    for target in scope.tests {
+    for target in scope.tests where !workspaceTests.contains(target) {
       steps.append(step("test \(target.name)", swift("test", target.packageDirectory, ["--filter", target.name]), "test_\(target.name)_\(target.packageDirectory)"))
     }
     return steps

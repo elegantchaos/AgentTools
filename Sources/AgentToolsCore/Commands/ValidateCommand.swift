@@ -54,6 +54,10 @@ struct ValidateCommand: AsyncParsableCommand {
   @Option(help: "Run the fast phase for this target instead of the changes: build it and run the test targets that depend on it, or build the Xcode scheme of this name when no package defines it.")
   var target: String?
 
+  /// Whether to try workspace-based package testing.
+  @Flag(help: "Experiment with generated Xcode workspace plans for package tests.")
+  var generatedTestPlan = false
+
   /// Whether to clear previous validation output.
   @Flag(name: [.customShort("c"), .long], help: "Remove validation's build products and logs in .build/agt before running checks.")
   var clean = false
@@ -112,6 +116,7 @@ struct ValidateCommand: AsyncParsableCommand {
     resolved.wait = wait
     resolved.backgroundWorker = backgroundWorker
     resolved.target = target
+    resolved.generatedTestPlan = generatedTestPlan
     return resolved
   }
 }

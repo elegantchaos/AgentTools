@@ -1,5 +1,7 @@
 # Development Journal
 
+- [2026-12-08 Generated Validation Plans](2026-12-08-generated-validation-plans.md) — Prototyped workspace tests selected from package manifests and measured shared compilation on Bookish.
+
 - [2026-12-03 Dedicated Validation Simulators](2026-12-03-dedicated-validation-simulators.md) — Validation creates and reuses its own simulator devices so foreground UI tests and manual checks can run independently.
 
 - [2026-12-03 Validation Worktree Names](2026-12-03-validation-worktree-names.md) — Named paired worktrees for their development checkout so Git clients can identify them directly.

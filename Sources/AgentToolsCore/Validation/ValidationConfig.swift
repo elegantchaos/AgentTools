@@ -19,6 +19,8 @@ struct ValidationConfig: Codable {
   var backgroundWorker: Bool
   /// A target to run the fast phase for, instead of the changes.
   var target: String?
+  /// Whether to route eligible package tests through a generated workspace plan.
+  var generatedTestPlan = false
   /// Explicit workspace path.
   var workspaceOverride: String?
   /// Explicit project path.

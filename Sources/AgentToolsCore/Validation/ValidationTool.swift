@@ -198,13 +198,34 @@ final class ValidationTool {
   /// Runs one planned step. A step that fails because a newer validation interrupted it throws `Superseded`.
   private func runStep(_ step: PlannedStep, paths: ValidationPaths) throws {
     do {
+      var arguments = step.arguments
+      let resultBundle = "\(paths.logRoot)/\(step.logName)-\(config.planOnly ? "result" : UUID().uuidString).xcresult"
+      if !step.expectedTestBundles.isEmpty {
+        arguments.insert(contentsOf: ["-resultBundlePath", resultBundle], at: arguments.count - 1)
+      }
       try runner.run(
         title: step.title,
         summary: step.summary,
-        arguments: step.arguments,
+        arguments: arguments,
         workingDirectory: step.workingDirectory,
         logPath: paths.logPath(step.logName)
       )
+      if !config.planOnly, !step.expectedTestBundles.isEmpty {
+        let coverage = "\(step.summary) coverage"
+        do {
+          let result = try process.capture(["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", resultBundle])
+          guard result.status == 0 else { throw ToolError("Could not inspect \(resultBundle): \(result.stderr)") }
+          let actual = try GeneratedWorkspaceTests.recordedBundles(in: Data(result.stdout.utf8))
+          let missing = step.expectedTestBundles.subtracting(actual)
+          guard missing.isEmpty else {
+            throw ToolError("Xcode did not report these test bundles: \(missing.sorted().joined(separator: ", ")). Results: \(resultBundle)")
+          }
+          runner.record(coverage, status: .pass)
+        } catch {
+          runner.record(coverage, status: .fail)
+          throw error
+        }
+      }
     } catch {
       try checkNotSuperseded()
       throw error
@@ -397,6 +418,7 @@ final class ValidationTool {
       return SchemeTests.read(schemeFile: "\(repoPath)/\(file)") { try? String(contentsOfFile: $0, encoding: .utf8) }
     }
     let workspaceMembers = Set(ValidationDiscovery.workspaceMemberPackages(container: container))
+    let useGeneratedPlan = config.generatedTestPlan && container.first == "-workspace"
     let changedSubmodules = try changedSubmodulePaths()
     var packages: [LocalPackage] = []
     var descriptions: [String: SwiftPackageDescription] = [:]
@@ -424,7 +446,7 @@ final class ValidationTool {
           directory: packageDir,
           name: description.name,
           hasTests: description.hasTestTargets,
-          scheme: LocalPackage.scheme(for: description, in: schemes).flatMap { scheme in
+          scheme: (useGeneratedPlan ? nil : LocalPackage.scheme(for: description, in: schemes)).flatMap { scheme in
             ValidationDiscovery.isOpenedDirectly(packageDir: packageDir, container: container, repoPath: repoPath)
               || ValidationDiscovery.schemeTestsPackage(schemeTests(named: scheme), packageDir: packageDir, testTargets: testTargets, workspaceMembers: workspaceMembers) ? scheme : nil
           },
@@ -471,21 +493,35 @@ final class ValidationTool {
     }
 
     let productSchemes = try swiftPMOnly ? [] : self.productSchemes(container: container, schemes: schemes, rootPackage: rootPackage)
-    let schemesWithTests = Set(productSchemes.filter(schemeFileHasTests))
+    var schemesWithTests = Set(productSchemes.filter(schemeFileHasTests))
     let productTests = Dictionary(uniqueKeysWithValues: schemesWithTests.compactMap { scheme in schemeTests(named: scheme).map { (scheme, $0) } })
     var testPlans = productTests.compactMapValues(\.testPlan)
     for scheme in packages.compactMap(\.scheme) where testPlans[scheme] == nil {
       testPlans[scheme] = schemeTests(named: scheme)?.testPlan
     }
+    let tested = ValidationPlan.testedPackages(packages, testSubmodules: config.testSubmodules, excluded: config.excludedPackages)
     let coverage = TestCoverage.check(
       packages: packages,
-      tested: ValidationPlan.testedPackages(packages, testSubmodules: config.testSubmodules, excluded: config.excludedPackages),
+      tested: tested,
       excluded: config.excludedPackages,
       schemeTests: productTests,
       workspaceMembers: workspaceMembers,
       repoPath: repoPath
     )
-    for index in packages.indices {
+    var generated: GeneratedWorkspaceTests?
+    var productTestFilters: [String: [String]] = [:]
+    if useGeneratedPlan {
+      let tests = tested.flatMap { package in
+        package.testTargets.map { PackageTarget(packageDirectory: package.directory, name: $0) }
+      }
+      generated = try GeneratedWorkspaceTests.create(workspace: container[1], tests: tests, paths: paths, planName: "Full Validation", completePackages: Set(tested.map(\.directory)))
+      let packagePaths = Set(packageDirs.map(ValidationPaths.canonical))
+      productTestFilters = productTests.mapValues { tests in
+        Set(tests.targets.filter { !packagePaths.contains(ValidationPaths.canonical($0.container)) }.map(\.name)).sorted()
+      }
+      schemesWithTests = Set(schemesWithTests.filter { productTestFilters[$0]?.isEmpty == false })
+    }
+    for index in packages.indices where !useGeneratedPlan {
       packages[index].coveredBy = coverage.schemes[ValidationPaths.canonical(packages[index].directory)]
     }
 
@@ -509,7 +545,7 @@ final class ValidationTool {
     let testDestinations = simulators.mapValues(\.destination).merging([.macOS: "platform=macOS"]) { current, _ in current }
 
     if needsSimulators {
-      for index in packages.indices where packages[index].inProduct && packages[index].hasTests && packages[index].scheme == nil && packages[index].coveredBy == nil {
+      for index in packages.indices where packages[index].inProduct && packages[index].hasTests && packages[index].scheme == nil && packages[index].coveredBy == nil && generated?.covers(packages[index]) != true {
         guard let description = descriptions[packages[index].directory] else { continue }
         let packageSchemes = try listSchemes([], in: packages[index].directory)
         packages[index].packageScheme = LocalPackage.scheme(for: description, in: packageSchemes)
@@ -528,7 +564,9 @@ final class ValidationTool {
       packages: packages,
       unexaminedSubmodulePackages: unexamined,
       testPlans: testPlans,
-      coverageWarnings: coverage.warnings
+      generatedWorkspaceTests: generated,
+      productTestFilters: productTestFilters,
+      coverageWarnings: useGeneratedPlan ? [] : coverage.warnings
     )
   }
 
@@ -629,6 +667,14 @@ final class ValidationTool {
 
     let schemes = scope.productSources.isEmpty && scope.unmatchedTargets.isEmpty || container.isEmpty ? [] : try listSchemes(container)
     let productSchemes = scope.productSources.isEmpty || container.isEmpty ? [] : try self.productSchemes(container: container, schemes: schemes, rootPackage: nil)
+    var workspaceTests: GeneratedWorkspaceTests?
+    if config.generatedTestPlan, container.first == "-workspace" {
+      let whole = Set(scope.wholePackages)
+      let wholeTests = packages.filter { whole.contains($0.directory) }.flatMap { package in
+        package.description.targets.filter { $0.type == "test" }.map { PackageTarget(packageDirectory: package.directory, name: $0.name) }
+      }
+      workspaceTests = try GeneratedWorkspaceTests.create(workspace: container[1], tests: scope.tests + wholeTests, paths: paths, completePackages: whole)
+    }
     var steps = ValidationPlan.fastSteps(
       for: scope,
       packages: packages,
@@ -637,8 +683,12 @@ final class ValidationTool {
       paths: paths,
       sandbox: sandbox,
       disableSwiftPMSandbox: config.swiftPMDisableSandbox || sandbox.isNested,
-      quiet: config.outputMode != .raw
+      quiet: config.outputMode != .raw,
+      workspaceTests: Set(workspaceTests?.tests ?? [])
     )
+    if let workspaceTests {
+      steps.append(workspaceTests.step(platform: .macOS, destination: "platform=macOS", paths: paths, sandbox: sandbox, quiet: config.outputMode != .raw))
+    }
     for name in scope.unmatchedTargets {
       guard !container.isEmpty, schemes.contains(name) else {
         throw ToolError(
