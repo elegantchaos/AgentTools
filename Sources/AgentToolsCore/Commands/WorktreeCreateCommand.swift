@@ -38,7 +38,7 @@ struct WorktreeCreateCommand: AsyncParsableCommand {
   /// Creates and prepares the worktree without changing this process's working directory.
   mutating func run() async throws {
     setvbuf(stdout, nil, _IOLBF, 0)
-    _ = try await WorktreeCreator(repoPath: FileManager.default.currentDirectoryPath, outputMode: output.mode).create(name: name, base: base) { destination in
+    _ = try await WorktreeSetup(repoPath: FileManager.default.currentDirectoryPath, outputMode: output.mode).create(name: name, base: base) { destination in
       try await PrepareCommand.prepare(repoPath: destination, output: output)
     }
   }
