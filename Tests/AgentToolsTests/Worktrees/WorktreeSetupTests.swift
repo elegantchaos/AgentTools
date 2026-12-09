@@ -3,13 +3,70 @@
 //  Copyright © 2026 Elegant Chaos Limited. All rights reserved.
 // -=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-
 
+import ArgumentParser
 import Foundation
 import Testing
 
 @testable import AgentToolsCore
 
 /// Exercises Git setup and recovery with independent, network-free repository fixtures.
-struct WorktreeCreatorTests {
+struct WorktreeSetupTests {
+  /// Both phases are available independently through the public command.
+  @Test(arguments: [["worktree", "path", "feature-test"], ["worktree", "prepare", "feature-test", "/tmp/feature-test"]])
+  func splitSetupCommandsAreAvailable(arguments: [String]) throws {
+    _ = try AgentToolsCommand.parseAsRoot(arguments)
+  }
+
+  /// An externally created checkout moves to the path implied by the main checkout, with its branch and edits intact.
+  @Test func movesAndPreparesExistingWorktree() async throws {
+    let repo = try makeRepository()
+    defer { removeFixture(repo) }
+    let source = repo.deletingLastPathComponent().appendingPathComponent("Runtime checkout")
+    _ = try git(["worktree", "add", "-b", "feature/relocate", source.path], in: repo)
+    let location = try WorktreeLocation.resolve(name: "relocate", repoPath: source.path)
+    let expected = repo.appendingPathComponent(".worktrees/relocate").path
+    #expect(location.path == expected)
+    #expect(!FileManager.default.fileExists(atPath: repo.appendingPathComponent(".worktrees").path))
+    try "local edit".write(to: source.appendingPathComponent("edit.txt"), atomically: true, encoding: .utf8)
+
+    let setup = WorktreeSetup(repoPath: repo.path, outputMode: .quiet)
+    var prepared: [String] = []
+    let destination = try await setup.prepare(name: "relocate", path: source.path) { prepared.append($0) }
+    #expect(destination == expected)
+    #expect(!FileManager.default.fileExists(atPath: source.path))
+    let checkout = URL(fileURLWithPath: destination)
+    #expect(try git(["branch", "--show-current"], in: checkout) == "feature/relocate")
+    #expect(try String(contentsOf: checkout.appendingPathComponent("edit.txt"), encoding: .utf8) == "local edit")
+    let retried = try await setup.prepare(name: "relocate", path: destination) { prepared.append($0) }
+    #expect(retried == expected)
+    #expect(prepared == [expected, expected])
+  }
+
+  /// Preparation rejects main and unrelated worktrees and preserves an occupied destination.
+  @Test func relocationChecksSourceAndDestination() async throws {
+    let repo = try makeRepository()
+    defer { removeFixture(repo) }
+    let unrelated = try makeRepository()
+    defer { removeFixture(unrelated) }
+    let foreignCheckout = unrelated.deletingLastPathComponent().appendingPathComponent("Linked")
+    _ = try git(["worktree", "add", "--detach", foreignCheckout.path], in: unrelated)
+    let setup = WorktreeSetup(repoPath: repo.path, outputMode: .quiet)
+    for source in [repo, foreignCheckout] {
+      try await expectFailure(containing: "root of a linked worktree") {
+        try await setup.prepare(name: "relocate", path: source.path) { _ in Issue.record("Unexpected preparation") }
+      }
+    }
+    let linked = repo.deletingLastPathComponent().appendingPathComponent("Linked")
+    _ = try git(["worktree", "add", "--detach", linked.path], in: repo)
+    let occupied = repo.appendingPathComponent(".worktrees/relocate")
+    try FileManager.default.createDirectory(at: occupied, withIntermediateDirectories: true)
+    try await expectFailure(containing: "destination already exists") {
+      try await setup.prepare(name: "relocate", path: linked.path) { _ in Issue.record("Unexpected preparation") }
+    }
+    #expect(FileManager.default.fileExists(atPath: linked.appendingPathComponent(".git").path))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: occupied.path).isEmpty)
+  }
+
   /// The prospective directory is checked correctly even before it exists, without editing ignore rules.
   @Test(arguments: [true, false])
   func ignoredDirectoriesDoNotProduceFalseWarnings(ignored: Bool) async throws {
@@ -18,7 +75,7 @@ struct WorktreeCreatorTests {
     let ignore = ignored ? ".build/\n.worktrees/\n" : ".build/\n"
     try ignore.write(to: repo.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
     var messages: [String] = []
-    _ = try await WorktreeCreator(repoPath: repo.path, outputMode: .quiet, report: { messages.append($0) }).create(name: "ignore-probe", base: "HEAD") { _ in }
+    _ = try await WorktreeSetup(repoPath: repo.path, outputMode: .quiet, report: { messages.append($0) }).create(name: "ignore-probe", base: "HEAD") { _ in }
     let warned = messages.contains { $0.hasPrefix("Warning: .worktrees/ is not ignored") }
     let expectedWarning = !ignored
     #expect(warned == expectedWarning)
@@ -30,8 +87,8 @@ struct WorktreeCreatorTests {
     let repo = try makeRepository()
     defer { removeFixture(repo) }
     var prepared: [String] = []
-    let first = try await WorktreeCreator(repoPath: repo.path, outputMode: .quiet).create(name: "first", base: "HEAD") { prepared.append($0) }
-    let second = try await WorktreeCreator(repoPath: first, outputMode: .quiet).create(name: "second", base: "HEAD") { prepared.append($0) }
+    let first = try await WorktreeSetup(repoPath: repo.path, outputMode: .quiet).create(name: "first", base: "HEAD") { prepared.append($0) }
+    let second = try await WorktreeSetup(repoPath: first, outputMode: .quiet).create(name: "second", base: "HEAD") { prepared.append($0) }
     #expect(first == repo.appendingPathComponent(".worktrees/first").path)
     #expect(second == repo.appendingPathComponent(".worktrees/second").path)
     #expect(prepared == [first, second])
@@ -49,7 +106,7 @@ struct WorktreeCreatorTests {
       _ = try git(["branch", "feature/taken"], in: repo)
     }
     try await expectFailure(containing: destinationExists ? "destination already exists" : "Branch already exists") {
-      try await WorktreeCreator(repoPath: repo.path).create(name: "taken", base: "HEAD") { _ in Issue.record("Preparation must not run after a collision.") }
+      try await WorktreeSetup(repoPath: repo.path).create(name: "taken", base: "HEAD") { _ in Issue.record("Preparation must not run after a collision.") }
     }
   }
 
@@ -61,7 +118,7 @@ struct WorktreeCreatorTests {
     try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(at: repo.appendingPathComponent(".worktrees"), withDestinationURL: outside)
     try await expectFailure(containing: "symbolic link") {
-      try await WorktreeCreator(repoPath: repo.path).create(name: "redirected", base: "HEAD") { _ in Issue.record("Preparation must not run after a redirected path.") }
+      try await WorktreeSetup(repoPath: repo.path).create(name: "redirected", base: "HEAD") { _ in Issue.record("Preparation must not run after a redirected path.") }
     }
     #expect(FileManager.default.fileExists(atPath: outside.appendingPathComponent("redirected").path) == false)
   }
@@ -76,7 +133,7 @@ struct WorktreeCreatorTests {
     _ = try git(["clone", "--bare", repo.path, bare.path], in: repo)
     _ = try git(["worktree", "add", "--detach", linked.path, "HEAD"], in: bare)
     try await expectFailure(containing: "bare") {
-      try await WorktreeCreator(repoPath: invokeFromBare ? bare.path : linked.path).create(name: "unsupported", base: "HEAD") { _ in }
+      try await WorktreeSetup(repoPath: invokeFromBare ? bare.path : linked.path).create(name: "unsupported", base: "HEAD") { _ in }
     }
     #expect(FileManager.default.fileExists(atPath: bare.appendingPathComponent(".worktrees/unsupported").path) == false)
   }
@@ -85,16 +142,16 @@ struct WorktreeCreatorTests {
   @Test func preparationFailureRetainsTheWorktree() async throws {
     let repo = try makeRepository()
     defer { removeFixture(repo) }
-    try await expectFailure(containing: "Resume there with `agt prepare`") {
-      try await WorktreeCreator(repoPath: repo.path, outputMode: .quiet).create(name: "resume", base: "HEAD") { _ in throw ToolError("Deliberate preparation failure") }
+    try await expectFailure(containing: "agt worktree prepare resume <retained-path>") {
+      try await WorktreeSetup(repoPath: repo.path, outputMode: .quiet).create(name: "resume", base: "HEAD") { _ in throw ToolError("Deliberate preparation failure") }
     }
     let destination = repo.appendingPathComponent(".worktrees/resume")
     #expect(FileManager.default.fileExists(atPath: destination.appendingPathComponent(".git").path))
     #expect(try git(["branch", "--show-current"], in: destination) == "feature/resume")
   }
 
-  /// A missing local submodule exercises recovery without depending on network failures.
-  @Test func submoduleFailureRetainsTheWorktree() async throws {
+  /// An uninitialised submodule permits relocation, even if its later initialisation fails.
+  @Test func submoduleFailureRetainsTheRelocatedWorktree() async throws {
     let repo = try makeRepository()
     defer { removeFixture(repo) }
     let revision = try git(["rev-parse", "HEAD"], in: repo)
@@ -106,10 +163,16 @@ struct WorktreeCreatorTests {
     _ = try git(["add", ".gitmodules"], in: repo)
     _ = try git(["update-index", "--add", "--cacheinfo", "160000,\(revision),Modules/Missing"], in: repo)
     try commit(in: repo)
-    try await expectFailure(containing: "git submodule update --init --recursive") {
-      try await WorktreeCreator(repoPath: repo.path, outputMode: .quiet).create(name: "submodule-resume", base: "HEAD") { _ in Issue.record("Preparation must not run after submodule failure.") }
+    let source = repo.deletingLastPathComponent().appendingPathComponent("Runtime")
+    _ = try git(["worktree", "add", "-b", "feature/submodule-resume", source.path], in: repo)
+    let destination = repo.appendingPathComponent(".worktrees/submodule-resume")
+    try await expectFailure(containing: "Worktree retained at \(destination.path)") {
+      try await WorktreeSetup(repoPath: repo.path, outputMode: .quiet).prepare(name: "submodule-resume", path: source.path) { _ in
+        Issue.record("Dependency preparation must not run after submodule failure.")
+      }
     }
-    #expect(FileManager.default.fileExists(atPath: repo.appendingPathComponent(".worktrees/submodule-resume/.git").path))
+    #expect(!FileManager.default.fileExists(atPath: source.path))
+    #expect(FileManager.default.fileExists(atPath: destination.appendingPathComponent(".git").path))
   }
 
   /// Returns an independent repository whose worktrees and build output are ignored.

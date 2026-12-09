@@ -212,7 +212,9 @@ Broken links in other documents are never rewritten. They are reported for a per
 
 ### Format and Validate
 
-Before starting work in a new checkout, prepare the dependencies that validation will use:
+To prepare a worktree created by an agent runtime or another tool, run `agt worktree path <name>` from an existing checkout to get the desired absolute path. Create the checkout at that path if the runtime accepts it, leaving submodules uninitialised. Then run `agt worktree prepare <name> <actual-path>` from a checkout of the same repository. It moves the checkout if necessary, initialises submodules recursively, and prepares dependencies. The last output line is the final absolute path. Use it for subsequent work and session attachment. If preparation fails after the move, retry with the retained path in the error.
+
+For standalone creation and preparation:
 
 ```shell
 agt worktree create dependency-preparation
@@ -229,7 +231,7 @@ agt prepare --plan
 
 Preparation uses the project's validation configuration and shared package/container selection options (`--workspace`, `--project`, `--schemes`, `--package-dirs`, `--no-recursive-packages`). It resolves discovered packages for targeted SwiftPM validation even when the product scheme already covers their tests, plus the Xcode schemes and independent package containers full validation uses. Unchanged submodule examples that discovery leaves unexamined are not prepared. It uses validation's existing scratch and DerivedData paths, evaluates manifests, and may update `Package.resolved`. It does not build targets, run tests or boot simulators. Plan mode performs discovery, which may itself resolve Xcode dependencies, but does not execute the listed resolution steps. Preparation and targeted validation acquire the same checkout lock at `.build/agt/lock`, which survives cleaning. Execution fails promptly if another operation owns those directories. Plan commands wait for ownership. Committed validation prepares its dependencies in the paired validation worktree as needed.
 
-Some agent sandboxes protect dependency `.git/config` and `.git/hooks` even inside writable directories. In those environments, run `agt worktree create` or `agt prepare` once outside the sandbox with explicit user approval, or ask the user to run it. Both commands remain inside their caller's sandbox and never escalate themselves. Claude and Codex restrictions differ; a sandbox that permits dependency checkout creation can prepare inside it. Git's shared repository cache and empty templates do not eliminate local checkout metadata writes. Preparation is not validation evidence. Repeat it after dependency graph changes, switching to revisions needing different dependencies, removing checkout directories or `agt validate --clean`.
+Some agent sandboxes protect dependency `.git/config` and `.git/hooks` even inside writable directories. Use the runtime's approval process if `agt worktree prepare`, `agt worktree create` or `agt prepare` needs to run outside the sandbox. The commands run with the permissions of their caller. Repeat dependency preparation after dependency graph changes, switching to revisions needing different dependencies, removing checkout directories or `agt validate --clean`. Run validation separately to build and test the checkout.
 
 Worktree creation handles Git setup; runtime integration is separate. A desktop agent should attach the resulting existing checkout when its runtime supports that, otherwise use the reported absolute path explicitly.
 

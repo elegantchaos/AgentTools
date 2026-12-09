@@ -10,7 +10,7 @@ struct WorktreeCommand: AsyncParsableCommand {
   /// Command metadata.
   static let configuration = CommandConfiguration(
     commandName: "worktree",
-    abstract: "Create a worktree ready for development.",
-    subcommands: [WorktreeCreateCommand.self]
+    abstract: "Locate, prepare or create a worktree for development.",
+    subcommands: [WorktreePathCommand.self, WorktreePrepareCommand.self, WorktreeCreateCommand.self]
   )
 }
