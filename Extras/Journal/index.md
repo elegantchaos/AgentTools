@@ -1,5 +1,7 @@
 # Development Journal
 
+- [2026-12-09 Bookish Validation Defect Follow-Ups](2026-12-09-bookish-validation-defect-follow-ups.md) — Recorded two validation candidates for scheme metadata and stale resource layouts.
+
 - [2026-12-09 Split Worktree Setup](2026-12-09-split-worktree-setup.md) — Added commands for destination lookup and preparation of a worktree created by the calling runtime.
 
 - [2026-12-03 Dedicated Validation Simulators](2026-12-03-dedicated-validation-simulators.md) — Validation creates and reuses its own simulator devices so foreground UI tests and manual checks can run independently.
