@@ -20,6 +20,7 @@ PR #14 merged and is released as 4.0.0. Return point: merge elegantchaos/Agents#
 | Sandbox setup for paired worktrees | `agt worktree create` and `agt prepare` create and prepare the paired worktree, so the first committed validation in a sandbox does not need Git metadata writes. | Candidate, from the PR #14 review. |
 | Record iOS Simulator videos | Record a named scenario on an explicitly selected simulator, finalize a playable clip, and report its path. | Candidate. Start with a manual capture, then consider how recording could accompany the existing UI test lane. See [Hughes’s recording skill](https://github.com/kylehughes/agent-plugins-for-making-good-software/blob/ea711c19c39c4cdaee5943e5a7d3065cb2ae2426/plugins/apple-platform/skills/recording-ios-simulator-videos/SKILL.md). |
 | Build and run commands | An agent in a sandbox can build a product scheme and launch the result through `agt`, without stepping outside its sandbox, as described below. | Candidate, from Bookish S10 on 19 November 2026. |
+| Environment for VM launches | `agt vm launch` passes environment variables to the app, so a launch needs no ssh, as described below. | Candidate, from the Bookish PR 185 checks on 10 December 2026. |
 
 ## Follow-Up: Reuse Recorded Validation Passes
 
@@ -54,3 +55,11 @@ An agent that needs to build an app and launch it, to check a change by hand or 
 **Proposal.** `agt build` builds a product scheme for a platform and configuration, with the same nested-sandbox handling and DerivedData layout as validation, and prints the path of the built product. `agt run` builds, then launches the product with any launch arguments: a macOS app with `open`, and an iOS app on a booted simulator. Launch Services is blocked inside agent sandboxes, but `agt` already runs outside them through the sandbox exclusions `agt sandbox configure` sets, so `run` can launch the app too.
 
 **Open questions.** Whether `build` should reuse validation's DerivedData, so a build after validation is incremental; and whether `run` overlaps with `agt vm launch` enough to share code.
+
+## Candidate: Environment For VM Launches
+
+`agt vm launch` passes launch arguments to the app but not environment variables. Apps choose test data and storage with environment variables: Bookish needs `TEST_MUTATION_STORE=local` or `TEST_DATABASE` in a clone, because an unsigned build has no iCloud entitlement and its CloudKit store traps at launch. Agents therefore launch over ssh by hand, with the clone's address, key and known-hosts options, and an agent that forgets crashes the app and has to work out why.
+
+**Proposal.** `agt vm launch` takes a repeatable `--env NAME=VALUE` and passes each to `open --env` in the guest, alongside any launch arguments after `--`. A `vm.environment` dictionary in the configuration supplies defaults that `--env` overrides, so a project can set its test storage once.
+
+**Finish condition.** `agt vm launch --env TEST_MUTATION_STORE=local Leaves.app` opens Bookish on local storage, and Bookish's Interactive Testing guide drops its ssh instructions.
