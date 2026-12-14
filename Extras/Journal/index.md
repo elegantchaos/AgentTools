@@ -1,5 +1,7 @@
 # Development Journal
 
+- [2026-12-14 Environment For VM Launches](2026-12-14-vm-launch-environment.md) — Added launch environment defaults and overrides and verified local storage in Tart.
+
 - [2026-12-09 Bookish Validation Defect Follow-Ups](2026-12-09-bookish-validation-defect-follow-ups.md) — Recorded two validation candidates for scheme metadata and stale resource layouts.
 
 - [2026-12-09 Split Worktree Setup](2026-12-09-split-worktree-setup.md) — Added commands for destination lookup and preparation of a worktree created by the calling runtime.

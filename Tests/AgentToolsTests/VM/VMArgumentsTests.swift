@@ -53,4 +53,14 @@ struct VMArgumentsTests {
     #expect(VMGuest.launchCommand(app: "Bookish.app", arguments: []) == ["open", "/Volumes/My Shared Files/products/Bookish.app"])
     #expect(VMGuest.launchCommand(app: "/System/Applications/TextEdit.app", arguments: ["-reset", "a b"]) == ["open", "/System/Applications/TextEdit.app", "--args", "-reset", "a b"])
   }
+
+  /// Environment values are part of the guest command, quoted as single words before application arguments.
+  @Test func launchCommandWithEnvironment() {
+    let command = VMGuest.launchCommand(
+      app: "Leaves.app", arguments: ["-FeatureMode", "development"], environment: ["QUERY": "it's $HOME=a", "EMPTY": ""]
+    )
+
+    #expect(guest.sshArguments(command).last == "open '/Volumes/My Shared Files/products/Leaves.app' --env EMPTY= --env 'QUERY=it'\\''s $HOME=a' --args -FeatureMode development")
+  }
+
 }

@@ -35,7 +35,7 @@ struct VMSettings: Equatable {
 
   /// Loads the settings for the repository at `repoPath`, filling in defaults.
   static func load(repoPath: String, homeDirectory: URL) async throws -> VMSettings {
-    let paths = ProjectConfiguration.files(repoPath: repoPath) + [ConfigurationFiles.userPath(homeDirectory: homeDirectory)]
+    let paths = configurationPaths(repoPath: repoPath, homeDirectory: homeDirectory)
     let config = try await ConfigurationFiles.reader(paths: paths)
     let repo = URL(fileURLWithPath: repoPath, isDirectory: true)
     let home = homeDirectory.path
@@ -56,5 +56,44 @@ struct VMSettings: Equatable {
       scheme: config.string(forKey: "vm.scheme") ?? config.stringArray(forKey: "validate.schemes")?.first,
       share: path(config.string(forKey: "vm.share"), default: ValidationPaths(repoPath: repoPath).debugProductsPath, base: repo)
     )
+  }
+
+  /// Loads app launch defaults separately from the settings needed to manage clones.
+  /// ConfigReader can look up individual keys but cannot enumerate the environment dictionary.
+  static func loadLaunchEnvironment(repoPath: String, homeDirectory: URL) throws -> [String: String] {
+    let paths = configurationPaths(repoPath: repoPath, homeDirectory: homeDirectory)
+    let decoder = JSONDecoder()
+    var environment: [String: String] = [:]
+    for path in paths.reversed() {
+      do {
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let file = try decoder.decode(EnvironmentFile.self, from: data)
+        if let overrides = file.vm?.environment {
+          environment.merge(overrides) { _, override in override }
+        }
+      } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+        continue
+      } catch {
+        throw ToolError("Could not read vm.environment in \(path). Expected an object with string values.")
+      }
+    }
+    return environment
+  }
+
+  /// Returns VM configuration paths in order of precedence.
+  private static func configurationPaths(repoPath: String, homeDirectory: URL) -> [String] {
+    ProjectConfiguration.files(repoPath: repoPath) + [ConfigurationFiles.userPath(homeDirectory: homeDirectory)]
+  }
+
+  /// The part of an AgentTools configuration file that declares launch environment defaults.
+  private struct EnvironmentFile: Decodable {
+    /// VM settings in the file.
+    let vm: VM?
+
+    /// The environment dictionary in the VM settings.
+    struct VM: Decodable {
+      /// Variable names and their literal string values.
+      let environment: [String: String]?
+    }
   }
 }
