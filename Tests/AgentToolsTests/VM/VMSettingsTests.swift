@@ -42,7 +42,7 @@ struct VMSettingsTests {
     #expect(settings.knownHosts == home.appending(path: ".tart/ssh/known_hosts").path)
     #expect(settings.guestAgt == "/usr/local/bin/agt")
     #expect(settings.scheme == nil)
-    #expect(settings.environment.isEmpty)
+    #expect(try VMSettings.loadLaunchEnvironment(repoPath: repo, homeDirectory: home).isEmpty)
     #expect(settings.share == "\(repo)/.build/agt/DerivedData/Build/Products/Debug")
   }
 
@@ -64,18 +64,31 @@ struct VMSettingsTests {
   }
 
   /// Local, project and user environment defaults combine by name, with the most specific value winning.
-  @Test func environmentLayering() async throws {
+  @Test func environmentLayering() throws {
     defer { try? FileManager.default.removeItem(at: root) }
     try write(#"{"vm":{"environment":{"STORE":"user","USER_ONLY":"kept","Mode":"mixed case"}}}"#, to: home.appending(path: ".agt/config.json").path)
     try write(#"{"vm":{"environment":{"STORE":"project","PROJECT_ONLY":"kept","MODE":"upper case"}}}"#, to: "\(repo)/.agt/config.json")
     try write(#"{"vm":{"environment":{"STORE":""}}}"#, to: "\(repo)/.agt/local/config.json")
 
-    let settings = try await VMSettings.load(repoPath: repo, homeDirectory: home)
+    let environment = try VMSettings.loadLaunchEnvironment(repoPath: repo, homeDirectory: home)
 
     #expect(
-      settings.environment == [
+      environment == [
         "STORE": "", "USER_ONLY": "kept", "PROJECT_ONLY": "kept", "Mode": "mixed case", "MODE": "upper case",
       ])
+  }
+
+  /// A malformed launch default leaves the base image available to commands that manage clones.
+  @Test func malformedEnvironmentPreservesCloneSettings() async throws {
+    defer { try? FileManager.default.removeItem(at: root) }
+    try write(#"{"vm":{"baseImage":"agt-golden","environment":{"TEST_MUTATION_STORE":true}}}"#, to: "\(repo)/.agt/config.json")
+
+    let settings = try await VMSettings.load(repoPath: repo, homeDirectory: home)
+
+    #expect(settings.baseImage == "agt-golden")
+    #expect(throws: ToolError.self) {
+      try VMSettings.loadLaunchEnvironment(repoPath: repo, homeDirectory: home)
+    }
   }
 
   /// An explicit scheme wins over the validation schemes, and an absolute share is used as it is.

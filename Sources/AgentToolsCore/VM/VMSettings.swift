@@ -33,12 +33,9 @@ struct VMSettings: Equatable {
   /// The host folder shared read-only with each clone.
   var share: String
 
-  /// Default environment variables passed to apps when launched in the guest.
-  var environment: [String: String]
-
   /// Loads the settings for the repository at `repoPath`, filling in defaults.
   static func load(repoPath: String, homeDirectory: URL) async throws -> VMSettings {
-    let paths = ProjectConfiguration.files(repoPath: repoPath) + [ConfigurationFiles.userPath(homeDirectory: homeDirectory)]
+    let paths = configurationPaths(repoPath: repoPath, homeDirectory: homeDirectory)
     let config = try await ConfigurationFiles.reader(paths: paths)
     let repo = URL(fileURLWithPath: repoPath, isDirectory: true)
     let home = homeDirectory.path
@@ -57,13 +54,14 @@ struct VMSettings: Equatable {
       knownHosts: path(config.string(forKey: "vm.knownHosts"), default: "~/.tart/ssh/known_hosts", base: URL(fileURLWithPath: home, isDirectory: true)),
       guestAgt: config.string(forKey: "vm.guestAgt") ?? "/usr/local/bin/agt",
       scheme: config.string(forKey: "vm.scheme") ?? config.stringArray(forKey: "validate.schemes")?.first,
-      share: path(config.string(forKey: "vm.share"), default: ValidationPaths(repoPath: repoPath).debugProductsPath, base: repo),
-      environment: try loadEnvironment(paths: paths)
+      share: path(config.string(forKey: "vm.share"), default: ValidationPaths(repoPath: repoPath).debugProductsPath, base: repo)
     )
   }
 
-  /// Reads the environment object directly because ConfigReader looks up individual keys and cannot enumerate them.
-  private static func loadEnvironment(paths: [String]) throws -> [String: String] {
+  /// Loads app launch defaults separately from the settings needed to manage clones.
+  /// ConfigReader can look up individual keys but cannot enumerate the environment dictionary.
+  static func loadLaunchEnvironment(repoPath: String, homeDirectory: URL) throws -> [String: String] {
+    let paths = configurationPaths(repoPath: repoPath, homeDirectory: homeDirectory)
     let decoder = JSONDecoder()
     var environment: [String: String] = [:]
     for path in paths.reversed() {
@@ -82,6 +80,11 @@ struct VMSettings: Equatable {
     return environment
   }
 
+  /// Returns VM configuration paths in order of precedence.
+  private static func configurationPaths(repoPath: String, homeDirectory: URL) -> [String] {
+    ProjectConfiguration.files(repoPath: repoPath) + [ConfigurationFiles.userPath(homeDirectory: homeDirectory)]
+  }
+
   /// The part of an AgentTools configuration file that declares launch environment defaults.
   private struct EnvironmentFile: Decodable {
     /// VM settings in the file.
@@ -93,5 +96,4 @@ struct VMSettings: Equatable {
       let environment: [String: String]?
     }
   }
-
 }
