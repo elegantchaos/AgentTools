@@ -33,6 +33,9 @@ struct VMSettings: Equatable {
   /// The host folder shared read-only with each clone.
   var share: String
 
+  /// Default environment variables passed to apps when launched in the guest.
+  var environment: [String: String]
+
   /// Loads the settings for the repository at `repoPath`, filling in defaults.
   static func load(repoPath: String, homeDirectory: URL) async throws -> VMSettings {
     let paths = ProjectConfiguration.files(repoPath: repoPath) + [ConfigurationFiles.userPath(homeDirectory: homeDirectory)]
@@ -54,7 +57,41 @@ struct VMSettings: Equatable {
       knownHosts: path(config.string(forKey: "vm.knownHosts"), default: "~/.tart/ssh/known_hosts", base: URL(fileURLWithPath: home, isDirectory: true)),
       guestAgt: config.string(forKey: "vm.guestAgt") ?? "/usr/local/bin/agt",
       scheme: config.string(forKey: "vm.scheme") ?? config.stringArray(forKey: "validate.schemes")?.first,
-      share: path(config.string(forKey: "vm.share"), default: ValidationPaths(repoPath: repoPath).debugProductsPath, base: repo)
+      share: path(config.string(forKey: "vm.share"), default: ValidationPaths(repoPath: repoPath).debugProductsPath, base: repo),
+      environment: try loadEnvironment(paths: paths)
     )
   }
+
+  /// Reads the environment object directly because ConfigReader looks up individual keys and cannot enumerate them.
+  private static func loadEnvironment(paths: [String]) throws -> [String: String] {
+    let decoder = JSONDecoder()
+    var environment: [String: String] = [:]
+    for path in paths.reversed() {
+      do {
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let file = try decoder.decode(EnvironmentFile.self, from: data)
+        if let overrides = file.vm?.environment {
+          environment.merge(overrides) { _, override in override }
+        }
+      } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+        continue
+      } catch {
+        throw ToolError("Could not read vm.environment in \(path). Expected an object with string values.")
+      }
+    }
+    return environment
+  }
+
+  /// The part of an AgentTools configuration file that declares launch environment defaults.
+  private struct EnvironmentFile: Decodable {
+    /// VM settings in the file.
+    let vm: VM?
+
+    /// The environment dictionary in the VM settings.
+    struct VM: Decodable {
+      /// Variable names and their literal string values.
+      let environment: [String: String]?
+    }
+  }
+
 }

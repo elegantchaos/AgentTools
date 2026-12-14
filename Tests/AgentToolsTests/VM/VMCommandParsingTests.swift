@@ -18,11 +18,26 @@ struct VMCommandParsingTests {
     #expect(try VMUICommand.parse(["screenshot", "a.png"]).clone.name == nil)
   }
 
-  /// `vm launch` takes launch arguments after `--`.
-  @Test func launchArguments() throws {
-    let command = try VMLaunchCommand.parse(["Bookish.app", "--", "-reset"])
-    #expect(command.application == "Bookish.app")
-    #expect(command.arguments == ["-reset"])
+  /// Repeated launch options override defaults and preserve empty values and embedded equals signs.
+  @Test func launchEnvironment() throws {
+    let command = try VMLaunchCommand.parse([
+      "--env", "STORE=first", "--env", "STORE=local", "--env", "QUERY=a=b c", "--env", "EMPTY=", "Leaves.app",
+      "--", "--env", "GUEST=argument",
+    ])
+
+    #expect(command.application == "Leaves.app")
+    #expect(command.arguments == ["--env", "GUEST=argument"])
+    #expect(
+      try command.launchEnvironment(defaults: ["STORE": "cloud", "KEEP": "default"]) == [
+        "STORE": "local", "QUERY": "a=b c", "EMPTY": "", "KEEP": "default",
+      ])
+  }
+
+  /// Launch rejects malformed assignments without echoing their values.
+  @Test(arguments: ["NAME", "=value", "BAD NAME=value", "NAME=value\0tail"])
+  func invalidLaunchEnvironment(assignment: String) throws {
+    let command = try VMLaunchCommand.parse(["--env", assignment, "Leaves.app"])
+    #expect(throws: ToolError.self) { try command.launchEnvironment(defaults: [:]) }
   }
 
   /// `vm start` boots headless with the configured share unless told otherwise.

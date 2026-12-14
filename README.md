@@ -156,7 +156,7 @@ Run a macOS app in a throwaway [tart](https://tart.run) clone and drive it from 
 
 ```shell
 agt vm start --build
-agt vm launch Bookish.app -- -someLaunchArgument
+agt vm launch --env TEST_MUTATION_STORE=local Leaves.app -- -FeatureMode development
 agt vm ui tree --app com.elegantchaos.Bookish --depth 8
 agt vm ui press "Add Book" --role AXButton
 agt vm ui screenshot shot.png --app com.elegantchaos.Bookish
@@ -165,11 +165,11 @@ agt vm stop
 
 `start` clones the base image, boots the clone headless, or with a window to watch when given `--window`, and shares a host folder with it read-only. It returns once the guest user owns the console and Finder is running, printing the clone's name and address. The share defaults to validation's Debug build products, where targeted validation and `--build` put them; `--share` names another folder. `--build` first builds the scheme for macOS, as `agt validate --target <scheme>` does. If the clone does not become ready, it is deleted, and the error names tart's log.
 
-`launch` opens an app as the guest user, from a path relative to the share or an absolute guest path. `ui` passes everything after its own options to the guest's `agt ui` and exits with its status. A screenshot's path is a host path: the guest writes a temporary file, which is copied back and deleted. `stop` stops the clone and deletes it, or with `--keep` leaves it stopped. `list` shows the clones and their states.
+`launch` opens an app as the guest user, from a path relative to the share or an absolute guest path. Repeat `--env NAME=VALUE` to set variables for the new app process, and put app arguments after `--`. Names are case-sensitive shell identifiers. Values are literal strings and may be empty or contain equals signs. The last `--env` for a name wins. Quit any running instance before changing its launch environment. `ui` passes everything after its own options to the guest's `agt ui` and exits with its status. A screenshot's path is a host path: the guest writes a temporary file, which is copied back and deleted. `stop` stops the clone and deletes it, or with `--keep` leaves it stopped. `list` shows the clones and their states.
 
 Clone names start with `agt-`. When only one clone is running, `launch`, `ui` and `stop` use it; otherwise pass `--name`. `agt vm` never stops, deletes or drives the base image, or any VM whose name lacks the prefix.
 
-Settings come from the `vm` key of the project's `.agt/local/config.json` and `.agt/config.json`, then your `~/.agt/config.json`; the first file that sets a value wins. Put machine-specific values in your own file and project values in the project's:
+Settings come from the `vm` key of the project's `.agt/local/config.json` and `.agt/config.json`, then your `~/.agt/config.json`; the first file that sets a value wins. Put machine-specific values in your own file and project values in the project's. Environment defaults are layered per variable in the same file order. Command-line assignments override them:
 
 ```json
 {
@@ -180,12 +180,13 @@ Settings come from the `vm` key of the project's `.agt/local/config.json` and `.
     "knownHosts": "~/.tart/ssh/known_hosts",
     "guestAgt": "/usr/local/bin/agt",
     "scheme": "Bookish",
-    "share": ".build/agt/DerivedData/Build/Products/Debug"
+    "share": ".build/agt/DerivedData/Build/Products/Debug",
+    "environment": { "TEST_MUTATION_STORE": "local" }
   }
 }
 ```
 
-These are the defaults, except `scheme`, which defaults to the first of `validate.schemes`. Relative paths are relative to the repository, and `~` to your home. ssh and scp use only the configured key and known hosts file, never `~/.ssh`, in batch mode. Clones share the base image's host key but can reuse each other's addresses, so `start` forgets any key recorded for the new clone's address in that file, and the clone's key is accepted on first contact. An agent's sandbox blocks tart and ssh to the clone, so run `agt vm` outside it.
+The example sets a launch environment and a scheme. By default the environment dictionary is empty, and the scheme comes from the first of `validate.schemes`. The other entries show their defaults. Relative paths are relative to the repository, and `~` to your home. ssh and scp use only the configured key and known hosts file, never `~/.ssh`, in batch mode. Clones share the base image's host key but can reuse each other's addresses, so `start` forgets any key recorded for the new clone's address in that file, and the clone's key is accepted on first contact. An agent's sandbox blocks tart and ssh to the clone, so run `agt vm` outside it.
 
 ### Links
 

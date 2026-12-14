@@ -12,11 +12,15 @@ struct VMLaunchCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "launch",
     abstract: "Open an application in a clone.",
-    discussion: "Pass launch arguments after --, as in `agt vm launch Bookish.app -- -reset`."
+    discussion: "Pass launch arguments after --, as in `agt vm launch --env TEST_MUTATION_STORE=local Leaves.app -- -FeatureMode development`."
   )
 
   /// The clone to use.
   @OptionGroup var clone: VMCloneOptions
+
+  /// Environment assignments that override the configured defaults.
+  @Option(help: ArgumentHelp("Set an environment variable for the app. Repeat for multiple variables.", valueName: "NAME=VALUE"))
+  var env: [String] = []
 
   /// The application's path in the guest.
   @Argument(help: "Path of the .app bundle, relative to the share, or absolute in the guest.")
@@ -26,11 +30,33 @@ struct VMLaunchCommand: AsyncParsableCommand {
   @Argument(parsing: .postTerminator, help: "Arguments for the application.")
   var arguments: [String] = []
 
+  /// Resolves the application's environment, applying CLI assignments in the order supplied.
+  func launchEnvironment(defaults: [String: String]) throws -> [String: String] {
+    var environment = defaults
+    for assignment in env {
+      let parts = assignment.unicodeScalars.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+      guard parts.count == 2 else {
+        throw ToolError("Invalid --env assignment. Use --env NAME=VALUE.")
+      }
+      environment[String(parts[0])] = String(parts[1])
+    }
+
+    guard
+      environment.allSatisfy({ name, value in
+        name.wholeMatch(of: /[A-Za-z_][A-Za-z0-9_]*/) != nil && !value.utf8.contains(0)
+      })
+    else {
+      throw ToolError("Invalid launch environment. Names must be shell identifiers and values cannot contain NUL.")
+    }
+    return environment
+  }
+
   /// Opens the application with `open` over ssh.
   mutating func run() async throws {
     let settings = try await VMSettings.load(repoPath: FileManager.default.currentDirectoryPath, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
+    let environment = try launchEnvironment(defaults: settings.environment)
     let guest = try clone.guest(tart: try Tart.current(), settings: settings)
-    let command = VMGuest.launchCommand(app: application, arguments: arguments)
+    let command = VMGuest.launchCommand(app: application, arguments: arguments, environment: environment)
     let result = try guest.capture(command)
     guard result.status == 0 else {
       throw ToolError("Could not open \(command[1]): \(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")

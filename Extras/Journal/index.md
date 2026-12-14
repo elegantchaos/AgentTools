@@ -1,5 +1,7 @@
 # Development Journal
 
+- [2026-12-14 Environment For VM Launches](2026-12-14-vm-launch-environment.md) — Added launch environment defaults and overrides and verified local storage in Tart.
+
 - [2026-12-09 Split Worktree Setup](2026-12-09-split-worktree-setup.md) — Added commands for destination lookup and preparation of a worktree created by the calling runtime.
 
 - [2026-12-03 Dedicated Validation Simulators](2026-12-03-dedicated-validation-simulators.md) — Validation creates and reuses its own simulator devices so foreground UI tests and manual checks can run independently.

@@ -80,10 +80,11 @@ struct VMGuest {
     ["scp"] + options + ["\(user)@\(host):\(guestPath)", hostPath]
   }
 
-  /// Returns the guest command that opens `app`, a path relative to the share unless absolute, passing it `arguments`.
-  static func launchCommand(app: String, arguments: [String]) -> [String] {
+  /// Returns the guest command that opens `app`, a path relative to the share unless absolute, with launch arguments and environment.
+  static func launchCommand(app: String, arguments: [String], environment: [String: String] = [:]) -> [String] {
     let path = app.hasPrefix("/") ? app : "\(sharePath)/\(app)"
-    return ["open", path] + (arguments.isEmpty ? [] : ["--args"] + arguments)
+    let environmentOptions = environment.sorted { $0.key < $1.key }.flatMap { ["--env", "\($0.key)=\($0.value)"] }
+    return ["open", path] + environmentOptions + (arguments.isEmpty ? [] : ["--args"] + arguments)
   }
 
   /// Returns `word` quoted for a POSIX shell, leaving words made only of safe characters bare.
