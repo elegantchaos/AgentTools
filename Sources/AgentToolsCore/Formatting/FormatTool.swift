@@ -56,7 +56,7 @@ struct FormatTool {
   /// Formats then lints, or only lints strictly when checking, printing a PASS/FAIL/SKIP summary.
   func run() throws {
     guard FileManager.default.fileExists(atPath: "\(repoPath)/.git") else {
-      throw ToolError("Current working directory is not a git repo root: \(repoPath)")
+      throw ToolError("\(repoPath) is not the root of a git working tree.")
     }
 
     let runner = StepRunner(repoPath: repoPath, outputMode: outputMode)

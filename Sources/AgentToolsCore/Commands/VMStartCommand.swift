@@ -13,9 +13,12 @@ struct VMStartCommand: AsyncParsableCommand {
     commandName: "start",
     abstract: "Clone the base image and boot the clone, sharing a host folder read-only.",
     discussion: """
+      Refuses while the base image is running, since a copy of a running image's disk can be caught mid-write. \
       Prints the clone's name and address once the guest user owns the console and Finder is running. The share \
       appears in the guest at "/Volumes/My Shared Files/products". If the clone fails to become ready it is \
-      deleted, and tart's output is left in the log the error names.
+      deleted, and tart's output is left in the log the error names. Once it is ready, warns when the clone's \
+      macOS or /Applications/Xcode.app is older than this Mac's, or Xcode is missing, since then the base image \
+      needs updating.
       """
   )
 
@@ -46,8 +49,8 @@ struct VMStartCommand: AsyncParsableCommand {
   /// Builds if asked, then clones, boots and waits for the clone.
   mutating func run() async throws {
     let directory = FileManager.default.currentDirectoryPath
-    let settings = try await VMSettings.load(repoPath: directory, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
-    let tart = try Tart.current()
+    let settings = try await VMSettings.load(directory: directory)
+    let tart = try Tart.current(settings: settings)
     let clone = name ?? VMClone.generatedName(base: settings.baseImage)
     try VMClone.requireDisposable(clone, base: settings.baseImage)
 
@@ -65,17 +68,34 @@ struct VMStartCommand: AsyncParsableCommand {
       throw ToolError("The folder to share, \(sharePath), does not exist; build first, or pass --build or --share.")
     }
 
+    try VMClone.requireClonable(base: settings.baseImage, machines: tart.list())
     try tart.clone(settings.baseImage, as: clone)
-    let log = FileManager.default.temporaryDirectory.appending(path: "agt-vm-\(clone).log").path
+    let logs = UserDirectories.state(environment: ProcessInfo.processInfo.environment, homeDirectory: .homeDirectory).appending(path: "vm")
+    try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+    let log = logs.appending(path: "\(clone).log").path
     print("Cloned \(settings.baseImage) as \(clone); booting.")
+    let guest: VMGuest
     do {
       let process = try tart.start(name: clone, share: sharePath, window: window, logPath: log)
-      let guest = try await waitUntilReady(clone, process: process, tart: tart, settings: settings)
-      print("\(clone) is ready at \(guest.host), sharing \(sharePath) as \(VMGuest.sharePath).")
+      guest = try await waitUntilReady(clone, process: process, tart: tart, settings: settings)
     } catch {
       try? tart.stop(clone)
       try? tart.delete(clone)
       throw ToolError("\(error) \(clone) was deleted; tart's output is in \(log).")
+    }
+    print("\(clone) is ready at \(guest.host), sharing \(sharePath) as \(VMGuest.sharePath).")
+    for warning in baseImageWarnings(guest: guest, base: settings.baseImage) {
+      print("Warning: \(warning)")
+    }
+  }
+
+  /// Returns the warnings about the base image's macOS and Xcode versions. The clone works whatever they say, so a
+  /// failure to read the versions is itself only a warning.
+  private func baseImageWarnings(guest: VMGuest, base: String) -> [String] {
+    do {
+      return BaseImageCheck(subject: .baseImage(base), host: .host(), guest: try guest.softwareVersions()).warnings
+    } catch {
+      return ["Could not check whether the base image \(base) is up to date: \(error)"]
     }
   }
 
@@ -95,7 +115,7 @@ struct VMStartCommand: AsyncParsableCommand {
         _ = try VMGuest.capture(connection.forgetHostKeyArguments)
         guest = connection
       }
-      if let guest, try VMGuest.capture(guest.sshArguments(script: guest.readinessCommand)).status == 0 {
+      if let guest, try VMGuest.capture(guest.readinessArguments).status == 0 {
         return guest
       }
       guard ContinuousClock.now < deadline else {

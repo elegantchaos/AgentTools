@@ -32,7 +32,7 @@ struct LinksTool {
     guard try git.output(["rev-parse", "--is-shallow-repository"]).hasPrefix("false") else {
       throw ToolError("This is a shallow clone, so the revisions that links pointed at cannot be found reliably. Run `git fetch --unshallow` first.")
     }
-    let prefix = try GitQuery(workingDirectory: directory).output(["rev-parse", "--show-prefix"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    let prefix = GitQuery.line(try GitQuery(workingDirectory: directory).output(["rev-parse", "--show-prefix"]))
     let historyPaths =
       try paths.isEmpty
       ? Self.defaultHistoryPaths
@@ -69,7 +69,10 @@ struct LinksTool {
 
   /// Returns the root of the checkout holding `directory`.
   private func root() throws -> String {
-    try GitQuery(workingDirectory: directory).output(["rev-parse", "--show-toplevel"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let root = try GitQuery(workingDirectory: directory).workingTreeRoot() else {
+      throw ToolError("\(directory) is not in a git working tree.")
+    }
+    return root
   }
 
   /// Sorts findings into a report's broken and unverified lists.

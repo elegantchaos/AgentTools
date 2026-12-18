@@ -80,9 +80,9 @@ struct ValidateCommand: AsyncParsableCommand {
   /// Terminal output options.
   @OptionGroup var output: OutputOptions
 
-  /// Executes validation in the current directory.
+  /// Executes validation in the working tree holding the current directory.
   mutating func run() async throws {
-    let repoPath = FileManager.default.currentDirectoryPath
+    let repoPath = try GitQuery.currentWorkingTreeRoot()
     if backgroundWorker {
       guard let value = ProcessInfo.processInfo.environment[BackgroundLauncher.snapshotVariable],
         let data = Data(base64Encoded: value)

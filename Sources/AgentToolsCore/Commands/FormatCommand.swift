@@ -28,9 +28,9 @@ struct FormatCommand: AsyncParsableCommand {
   /// Terminal output options.
   @OptionGroup var output: OutputOptions
 
-  /// Executes formatting in the current directory.
+  /// Executes formatting in the working tree holding the current directory.
   mutating func run() async throws {
-    let repoPath = FileManager.default.currentDirectoryPath
+    let repoPath = try GitQuery.currentWorkingTreeRoot()
     let excluded = try await ProjectConfiguration.load(repoPath: repoPath).format.exclude ?? []
     try FormatTool(repoPath: repoPath, check: check, excluded: excluded, outputMode: output.mode).run()
   }

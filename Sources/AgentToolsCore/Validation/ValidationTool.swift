@@ -58,7 +58,7 @@ final class ValidationTool {
   func run(workerSnapshot: ValidationSnapshot? = nil) throws {
     setvbuf(stdout, nil, _IOLBF, 0)
     guard FileManager.default.fileExists(atPath: "\(repoPath)/.git") else {
-      throw ToolError("Current working directory is not a git repo root: \(repoPath)")
+      throw ToolError("\(repoPath) is not the root of a git working tree.")
     }
 
     if config.status || config.wait {
@@ -117,7 +117,7 @@ final class ValidationTool {
   func prepare() throws {
     setvbuf(stdout, nil, _IOLBF, 0)
     guard FileManager.default.fileExists(atPath: "\(repoPath)/.git") else {
-      throw ToolError("Current working directory is not a git repo root: \(repoPath)")
+      throw ToolError("\(repoPath) is not the root of a git working tree.")
     }
     let lock = try RepositoryOperationLock(repoPath: repoPath, operation: config.planOnly ? "preparation planning" : "dependency preparation", wait: config.planOnly)
     defer { withExtendedLifetime(lock) {} }

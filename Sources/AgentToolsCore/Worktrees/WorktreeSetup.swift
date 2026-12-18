@@ -115,8 +115,6 @@ struct WorktreeSetup {
 
   /// Reads a Git path, removing only the trailing separator and resolving filesystem aliases.
   private func gitPath(_ arguments: [String], using git: GitQuery) throws -> String {
-    let output = try git.output(arguments)
-    let path = output.hasSuffix("\n") ? String(output.dropLast()) : output
-    return URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    URL(fileURLWithPath: GitQuery.line(try git.output(arguments))).resolvingSymlinksInPath().path
   }
 }

@@ -32,9 +32,9 @@ struct PrepareCommand: AsyncParsableCommand {
   /// Terminal output options.
   @OptionGroup var output: OutputOptions
 
-  /// Prepares the repository in the current directory.
+  /// Prepares the working tree holding the current directory.
   mutating func run() async throws {
-    try await Self.prepare(repoPath: FileManager.default.currentDirectoryPath, selection: selection, plan: plan, output: output)
+    try await Self.prepare(repoPath: try GitQuery.currentWorkingTreeRoot(), selection: selection, plan: plan, output: output)
   }
 
   /// Loads the destination checkout's own configuration before preparing it.

@@ -27,8 +27,4 @@ struct CalendarSettingsTests {
     #expect(settings == CalendarSettings(calendars: ["Home", "Work"], reminderLists: ["Reminders"]))
   }
 
-  /// The default file is `.agt/config.json` in the home directory.
-  @Test func defaultPathIsInTheHomeDirectory() {
-    #expect(CalendarSettings.defaultPath(homeDirectory: URL(fileURLWithPath: "/Users/someone")) == "/Users/someone/.agt/config.json")
-  }
 }

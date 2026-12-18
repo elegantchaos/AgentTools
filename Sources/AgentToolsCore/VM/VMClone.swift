@@ -33,4 +33,19 @@ enum VMClone {
       throw ToolError("\(name) is not a clone made by agt vm, whose names start with \(prefix); stop or delete it with tart.")
     }
   }
+
+  /// Returns the clones among `machines`: those with the prefix, except the base image.
+  static func clones(in machines: [Tart.Machine], base: String) -> [Tart.Machine] {
+    machines.filter { isClone($0.name) && $0.name != base }
+  }
+
+  /// Throws unless `base` is among `machines` and stopped: a clone of a running image can copy its disk mid-write.
+  static func requireClonable(base: String, machines: [Tart.Machine]) throws {
+    guard let machine = machines.first(where: { $0.name == base }) else {
+      throw ToolError("There is no VM named \(base); set vm.baseImage, or vm.home if tart keeps its VMs elsewhere.")
+    }
+    guard !machine.isRunning else {
+      throw ToolError("\(base) is running; shut it down first, since a clone of a running image can copy its disk mid-write.")
+    }
+  }
 }

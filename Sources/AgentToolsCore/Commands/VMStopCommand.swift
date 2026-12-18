@@ -24,8 +24,8 @@ struct VMStopCommand: AsyncParsableCommand {
 
   /// Stops the clone if it is running, then deletes it unless asked to keep it.
   mutating func run() async throws {
-    let settings = try await VMSettings.load(repoPath: FileManager.default.currentDirectoryPath, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
-    let tart = try Tart.current()
+    let settings = try await VMSettings.load()
+    let tart = try Tart.current(settings: settings)
     let name = try clone.resolve(tart: tart, settings: settings, running: false)
     if try tart.list().contains(where: { $0.name == name && $0.isRunning }) {
       try tart.stop(name)

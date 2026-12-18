@@ -7,15 +7,29 @@ import Foundation
 
 /// Runs the external `tart` command to clone, boot, stop, delete and list virtual machines.
 ///
-/// tart is never linked: each operation runs its executable as a subprocess, found by `locate`. Operations that
-/// fail throw with tart's own error output. `start` leaves `tart run` running in the background, writing to a log,
+/// tart is never linked: each operation runs its executable as a subprocess, found by `locate`, with `TART_HOME` set
+/// when a home is configured, so tart keeps its VMs there instead of in `~/.tart`. Operations that fail throw with
+/// tart's own error output. `start` leaves `tart run` running in the background, writing to a log,
 /// after `agt` exits; `stop` ends it.
 struct Tart {
   /// The tart executable.
   let executable: URL
 
-  /// Finds tart on `PATH`, then in the usual install locations, or throws explaining that it is missing.
-  static func locate(environment: [String: String], homeDirectory: URL, rootDirectory: URL = URL(fileURLWithPath: "/")) throws -> Tart {
+  /// The folder tart keeps its VMs in, or `nil` for tart's default.
+  let home: String?
+
+  /// The variables added to tart's environment: `TART_HOME` when a home is configured.
+  var environment: [String: String] {
+    home.map { ["TART_HOME": $0] } ?? [:]
+  }
+
+  /// Finds tart on `PATH`, then in the usual install locations, or throws explaining that it is missing. A configured
+  /// `tartHome` must already exist, so that an unmounted volume is reported instead of tart making a new, empty home.
+  static func locate(environment: [String: String], homeDirectory: URL, rootDirectory: URL = URL(fileURLWithPath: "/"), tartHome: String?) throws -> Tart {
+    var isDirectory: ObjCBool = false
+    if let tartHome, !(FileManager.default.fileExists(atPath: tartHome, isDirectory: &isDirectory) && isDirectory.boolValue) {
+      throw ToolError("The tart home \(tartHome), set by vm.home, is not a folder; is its volume mounted?")
+    }
     let onPath = (environment["PATH"] ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)).appending(path: "tart") }
     let fallbacks = [
       homeDirectory.appending(path: "Applications/tart.app/Contents/MacOS/tart"),
@@ -25,12 +39,12 @@ struct Tart {
     guard let executable = (onPath + fallbacks).first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else {
       throw ToolError("agt vm needs tart, which is not installed. Install it from https://tart.run and try again.")
     }
-    return Tart(executable: executable)
+    return Tart(executable: executable, home: tartHome)
   }
 
-  /// Returns tart for the current process.
-  static func current() throws -> Tart {
-    try locate(environment: ProcessInfo.processInfo.environment, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
+  /// Returns tart for the current process, keeping its VMs in the configured home.
+  static func current(settings: VMSettings) throws -> Tart {
+    try locate(environment: ProcessInfo.processInfo.environment, homeDirectory: .homeDirectory, tartHome: settings.home)
   }
 
   /// Returns the command line that boots `name`, headless unless `window` is set, sharing `share` read-only as
@@ -53,6 +67,7 @@ struct Tart {
     let process = Process()
     process.executableURL = executable
     process.arguments = Array(arguments.dropFirst())
+    process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, configured in configured }
     process.standardInput = FileHandle.nullDevice
     process.standardOutput = log
     process.standardError = log
@@ -85,7 +100,7 @@ struct Tart {
 
   /// Runs tart with `arguments` and captures its output.
   private func capture(_ arguments: [String]) throws -> CommandResult {
-    try ValidationProcess(workingDirectory: FileManager.default.currentDirectoryPath).capture([executable.path] + arguments)
+    try ValidationProcess(workingDirectory: FileManager.default.currentDirectoryPath).capture([executable.path] + arguments, environment: environment)
   }
 
   /// Runs tart with `arguments`, throwing with its error output when it fails.

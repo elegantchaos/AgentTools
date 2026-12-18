@@ -33,6 +33,13 @@ struct VMGuest {
   /// Where the shared folder appears in the guest.
   static let sharePath = "/Volumes/My Shared Files/\(shareName)"
 
+  /// Seconds an ordinary command waits to connect and finish the ssh handshake. A guest that has just logged in can
+  /// take well over five seconds to send its banner, and a command that gives up then fails although the clone works.
+  static let commandConnectTimeout = 30
+
+  /// Seconds each readiness poll waits, kept short so polling a guest still booting goes round quickly.
+  static let readinessConnectTimeout = 5
+
   /// Creates a connection to the clone at `host` using `settings`.
   init(settings: VMSettings, host: String) {
     self.init(user: settings.guestUser, host: host, sshKey: settings.sshKey, knownHosts: settings.knownHosts, agt: settings.guestAgt)
@@ -47,17 +54,9 @@ struct VMGuest {
     self.agt = agt
   }
 
-  /// The options shared by ssh and scp.
-  private var options: [String] {
-    [
-      "-i", sshKey, "-o", "IdentitiesOnly=yes", "-o", "UserKnownHostsFile=\(knownHosts)", "-o", "BatchMode=yes",
-      "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=5", "-o", "LogLevel=ERROR",
-    ]
-  }
-
-  /// A shell command that succeeds once the guest user owns the console and Finder is running.
-  var readinessCommand: String {
-    "[ \"$(stat -f %Su /dev/console)\" = \(Self.quote(user)) ] && pgrep -qx Finder"
+  /// The ssh command line that succeeds once the guest user owns the console and Finder is running.
+  var readinessArguments: [String] {
+    sshArguments(script: "[ \"$(stat -f %Su /dev/console)\" = \(Self.quote(user)) ] && pgrep -qx Finder", connectTimeout: Self.readinessConnectTimeout)
   }
 
   /// The command line that forgets any host key recorded for the clone's address in tart's known hosts file.
@@ -72,12 +71,12 @@ struct VMGuest {
 
   /// Returns the ssh command line that runs the shell command `script` in the guest.
   func sshArguments(script: String) -> [String] {
-    ["ssh"] + options + ["\(user)@\(host)", "--", script]
+    sshArguments(script: script, connectTimeout: Self.commandConnectTimeout)
   }
 
   /// Returns the scp command line that copies the guest file `guestPath` to `hostPath`.
   func copyArguments(from guestPath: String, to hostPath: String) -> [String] {
-    ["scp"] + options + ["\(user)@\(host):\(guestPath)", hostPath]
+    ["scp"] + options(connectTimeout: Self.commandConnectTimeout) + ["\(user)@\(host):\(guestPath)", hostPath]
   }
 
   /// Returns the guest command that opens `app`, a path relative to the share unless absolute, with launch arguments and environment.
@@ -101,6 +100,15 @@ struct VMGuest {
     try Self.capture(sshArguments(command))
   }
 
+  /// Reads the guest's macOS and Xcode versions, throwing when ssh fails.
+  func softwareVersions() throws -> SoftwareVersions {
+    let result = try Self.capture(sshArguments(script: SoftwareVersions.guestScript()))
+    guard result.status == 0 else {
+      throw ToolError("Could not read the guest's versions: \(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
+    }
+    return SoftwareVersions(guestOutput: result.stdout)
+  }
+
   /// Runs `command` in the guest with its output passed straight to this process's, returning its exit status.
   func run(_ command: [String]) throws -> Int32 {
     let arguments = sshArguments(command)
@@ -111,6 +119,22 @@ struct VMGuest {
     try process.run()
     process.waitUntilExit()
     return process.terminationStatus
+  }
+
+  /// Returns the ssh command line that runs `script`, giving up on connecting after `connectTimeout` seconds.
+  private func sshArguments(script: String, connectTimeout: Int) -> [String] {
+    ["ssh"] + options(connectTimeout: connectTimeout) + ["\(user)@\(host)", "--", script]
+  }
+
+  /// The options shared by ssh and scp. `connectTimeout` also bounds the ssh handshake, banner exchange included;
+  /// the keep-alives end a session whose guest stops answering, after about fifteen seconds, so a hung clone cannot
+  /// hold a command forever.
+  private func options(connectTimeout: Int) -> [String] {
+    [
+      "-i", sshKey, "-o", "IdentitiesOnly=yes", "-o", "UserKnownHostsFile=\(knownHosts)", "-o", "BatchMode=yes",
+      "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=\(connectTimeout)", "-o", "ServerAliveInterval=5",
+      "-o", "ServerAliveCountMax=3", "-o", "LogLevel=ERROR",
+    ]
   }
 
   /// Runs a host command line and captures its output.

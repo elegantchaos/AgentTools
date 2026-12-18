@@ -23,6 +23,9 @@ PR #14 merged and is released as 4.0.0. Return point: merge elegantchaos/Agents#
 | Sandbox setup for paired worktrees | `agt worktree create` and `agt prepare` create and prepare the paired worktree, so the first committed validation in a sandbox does not need Git metadata writes. | Candidate, from the PR #14 review. |
 | Record iOS Simulator videos | Record a named scenario on an explicitly selected simulator, finalize a playable clip, and report its path. | Candidate. Start with a manual capture, then consider how recording could accompany the existing UI test lane. See [Hughes’s recording skill](https://github.com/kylehughes/agent-plugins-for-making-good-software/blob/ea711c19c39c4cdaee5943e5a7d3065cb2ae2426/plugins/apple-platform/skills/recording-ios-simulator-videos/SKILL.md). |
 | Build and run commands | An agent in a sandbox can build a product scheme and launch the result through `agt`, without stepping outside its sandbox, as described below. | Candidate, from Bookish S10 on 19 November 2026. |
+| `agt claude` profile in XDG data | `agt claude` keeps its Claude profile in `$XDG_DATA_HOME/agt`, as `agt` Places Its Own Files by XDG (0012) requires, instead of `~/Library/Application Support/AgentTools`. | Candidate, from PR #31. Costs one re-onboarding. |
+| Build output off the internal drive | Per-project build output (`.build/agt` and the paired validation worktrees) can live on another volume, and `agt`'s data, state and cache folders can be overridden as 0012 allows. | Candidate, from PR #31. Measure what fills the drive first; per-project builds are the likely bulk. |
+| Instruments traces from a clone | `agt vm trace` records an `xctrace` template against an app in a clone and copies the trace back, as `vm ui screenshot` does for images. | Candidate, from PR #31, for SwiftUI hitch profiling in the VM. |
 
 ## Follow-Up: Reuse Recorded Validation Passes
 
