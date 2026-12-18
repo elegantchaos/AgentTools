@@ -70,7 +70,9 @@ struct VMStartCommand: AsyncParsableCommand {
 
     try VMClone.requireClonable(base: settings.baseImage, machines: tart.list())
     try tart.clone(settings.baseImage, as: clone)
-    let log = FileManager.default.temporaryDirectory.appending(path: "agt-vm-\(clone).log").path
+    let logs = UserDirectories.state(environment: ProcessInfo.processInfo.environment, homeDirectory: .homeDirectory).appending(path: "vm")
+    try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+    let log = logs.appending(path: "\(clone).log").path
     print("Cloned \(settings.baseImage) as \(clone); booting.")
     let guest: VMGuest
     do {

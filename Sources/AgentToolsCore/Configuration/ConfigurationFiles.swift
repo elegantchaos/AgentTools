@@ -31,8 +31,6 @@ enum ConfigurationFiles {
   /// `$XDG_CONFIG_HOME/agt/config.json`, or `~/.config/agt/config.json` when that variable is unset, empty or not an
   /// absolute path.
   static func userPath(environment: [String: String], homeDirectory: URL) -> String {
-    let configured = environment["XDG_CONFIG_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0, isDirectory: true) : nil }
-    let configHome = configured ?? homeDirectory.appending(path: ".config", directoryHint: .isDirectory)
-    return configHome.appending(path: "agt/config.json").path
+    UserDirectories.config(environment: environment, homeDirectory: homeDirectory).appending(path: "config.json").path
   }
 }

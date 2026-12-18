@@ -10,15 +10,9 @@ import Testing
 
 /// Tests where the user's own configuration file lives.
 struct ConfigurationFilesTests {
-  /// The user's file follows the XDG base directory convention: `$XDG_CONFIG_HOME/agt/config.json` when that is an
-  /// absolute path, otherwise `~/.config/agt/config.json`.
-  @Test(arguments: [
-    ([String: String](), "/Users/someone/.config/agt/config.json"),
-    (["XDG_CONFIG_HOME": ""], "/Users/someone/.config/agt/config.json"),
-    (["XDG_CONFIG_HOME": "relative/config"], "/Users/someone/.config/agt/config.json"),
-    (["XDG_CONFIG_HOME": "/Volumes/Config"], "/Volumes/Config/agt/config.json"),
-  ])
-  func userPath(environment: [String: String], expected: String) {
-    #expect(ConfigurationFiles.userPath(environment: environment, homeDirectory: URL(fileURLWithPath: "/Users/someone")) == expected)
+  /// The user's file is `config.json` in `agt`'s XDG configuration folder.
+  @Test func userPath() {
+    let path = ConfigurationFiles.userPath(environment: ["XDG_CONFIG_HOME": "/Volumes/Config"], homeDirectory: URL(fileURLWithPath: "/Users/someone"))
+    #expect(path == "/Volumes/Config/agt/config.json")
   }
 }
