@@ -53,12 +53,9 @@ struct VMLaunchCommand: AsyncParsableCommand {
 
   /// Opens the application with `open` over ssh.
   mutating func run() async throws {
-    let repoPath = FileManager.default.currentDirectoryPath
-    let home = FileManager.default.homeDirectoryForCurrentUser
-    let settings = try await VMSettings.load(repoPath: repoPath, homeDirectory: home)
-    let defaults = try VMSettings.loadLaunchEnvironment(repoPath: repoPath, homeDirectory: home)
-    let environment = try launchEnvironment(defaults: defaults)
-    let guest = try clone.guest(tart: try Tart.current(), settings: settings)
+    let settings = try await VMSettings.load()
+    let environment = try launchEnvironment(defaults: try VMSettings.loadLaunchEnvironment())
+    let guest = try clone.guest(tart: try Tart.current(settings: settings), settings: settings)
     let command = VMGuest.launchCommand(app: application, arguments: arguments, environment: environment)
     let result = try guest.capture(command)
     guard result.status == 0 else {

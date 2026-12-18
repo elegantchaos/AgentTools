@@ -62,15 +62,35 @@ struct VMCommandParsingTests {
     let app = home.appending(path: "Applications/tart.app/Contents/MacOS")
     try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
 
-    #expect(throws: ToolError.self) { try Tart.locate(environment: ["PATH": root.path], homeDirectory: home, rootDirectory: root) }
+    #expect(throws: ToolError.self) { try Tart.locate(environment: ["PATH": root.path], homeDirectory: home, rootDirectory: root, tartHome: nil) }
 
     let bundled = app.appending(path: "tart")
     try Data("#!/bin/sh\n".utf8).write(to: bundled)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bundled.path)
-    #expect(try Tart.locate(environment: [:], homeDirectory: home, rootDirectory: root).executable == bundled)
+    #expect(try Tart.locate(environment: [:], homeDirectory: home, rootDirectory: root, tartHome: nil).executable == bundled)
 
     let onPath = root.appending(path: "tart")
     try FileManager.default.copyItem(at: bundled, to: onPath)
-    #expect(try Tart.locate(environment: ["PATH": root.path], homeDirectory: home, rootDirectory: root).executable == onPath)
+    #expect(try Tart.locate(environment: ["PATH": root.path], homeDirectory: home, rootDirectory: root, tartHome: nil).executable == onPath)
+  }
+
+  /// A configured tart home must exist, so an unmounted volume is reported instead of tart creating a new home.
+  @Test func locatingTartWithHome() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "agt-tart-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let tart = root.appending(path: "tart")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    try Data("#!/bin/sh\n".utf8).write(to: tart)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tart.path)
+    let missing = root.appending(path: "missing").path
+
+    #expect(throws: ToolError.self) { try Tart.locate(environment: ["PATH": root.path], homeDirectory: root, rootDirectory: root, tartHome: missing) }
+    #expect(try Tart.locate(environment: ["PATH": root.path], homeDirectory: root, rootDirectory: root, tartHome: root.path).home == root.path)
+  }
+
+  /// `vm check` acts on the only running clone unless given `--name`.
+  @Test func checkOptions() throws {
+    #expect(try VMCheckCommand.parse([]).clone.name == nil)
+    #expect(try VMCheckCommand.parse(["--name", "agt-x"]).clone.name == "agt-x")
   }
 }

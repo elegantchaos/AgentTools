@@ -6,7 +6,7 @@
 import Configuration
 import Foundation
 
-/// The calendars and reminder lists `agt calendar` includes, from the `calendar` key of the user's `.agt/config.json`.
+/// The calendars and reminder lists `agt calendar` includes, from the `calendar` key of the user's configuration file.
 ///
 /// This filters out calendars the user does not want reported, such as subscriptions. It is not a security boundary:
 /// anything running as the user can edit the file.
@@ -16,11 +16,6 @@ struct CalendarSettings: Equatable {
 
   /// Titles of the reminder lists to include; `nil` includes every list.
   var reminderLists: [String]?
-
-  /// Returns the path of the user's configuration file in `homeDirectory`.
-  static func defaultPath(homeDirectory: URL) -> String {
-    ConfigurationFiles.userPath(homeDirectory: homeDirectory)
-  }
 
   /// Loads the settings from the file at `path`; a missing file includes everything.
   static func load(path: String) async throws -> CalendarSettings {

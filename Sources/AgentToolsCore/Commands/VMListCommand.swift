@@ -16,7 +16,7 @@ struct VMListCommand: AsyncParsableCommand {
 
   /// Prints each clone's name and state.
   mutating func run() async throws {
-    let clones = try Tart.current().list().filter { VMClone.isClone($0.name) }
+    let clones = try Tart.current(settings: try await VMSettings.load()).list().filter { VMClone.isClone($0.name) }
     if clones.isEmpty {
       print("No clones.")
     }

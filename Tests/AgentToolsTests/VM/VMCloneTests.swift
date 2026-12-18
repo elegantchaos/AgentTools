@@ -30,4 +30,17 @@ struct VMCloneTests {
     let accepted = (try? VMClone.requireDisposable(name, base: base)) != nil
     #expect(accepted == expected, "\(name) with base \(base)")
   }
+
+  /// A clone is made only from a base image that exists and is stopped, since copying a running image's disk can
+  /// catch it mid-write.
+  @Test(arguments: [
+    ([("golden-gate", "stopped")], true),
+    ([("golden-gate", "running")], false),
+    ([("other", "stopped")], false),
+  ])
+  func clonable(machines: [(String, String)], expected: Bool) {
+    let list = machines.map { Tart.Machine(name: $0.0, state: $0.1) }
+    let accepted = (try? VMClone.requireClonable(base: "golden-gate", machines: list)) != nil
+    #expect(accepted == expected, "\(machines)")
+  }
 }

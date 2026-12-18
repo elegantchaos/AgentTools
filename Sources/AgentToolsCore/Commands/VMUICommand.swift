@@ -29,8 +29,8 @@ struct VMUICommand: AsyncParsableCommand {
   /// Runs the command in the guest, exiting with its status.
   mutating func run() async throws {
     let directory = FileManager.default.currentDirectoryPath
-    let settings = try await VMSettings.load(repoPath: directory, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
-    let guest = try clone.guest(tart: try Tart.current(), settings: settings)
+    let settings = try await VMSettings.load(directory: directory)
+    let guest = try clone.guest(tart: try Tart.current(settings: settings), settings: settings)
     let guestPath = "/tmp/agt-vm-\(UUID().uuidString).png"
     guard let redirect = ScreenshotRedirect(arguments: arguments, guestPath: guestPath, hostDirectory: directory) else {
       let status = try guest.run([guest.agt, "ui"] + arguments)

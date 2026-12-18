@@ -26,6 +26,21 @@ struct GitQuery {
     return result.status == 0 ? result.stdout : nil
   }
 
+  /// Returns the top level of the working tree holding `workingDirectory`, or `nil` outside one.
+  func workingTreeRoot() throws -> String? {
+    try outputIfSuccessful(["rev-parse", "--show-toplevel"])?.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// Returns the top level of the working tree holding the current directory, or throws outside one, so commands
+  /// that act on a repository work from any of its subdirectories.
+  static func currentWorkingTreeRoot() throws -> String {
+    let directory = FileManager.default.currentDirectoryPath
+    guard let root = try GitQuery(workingDirectory: directory).workingTreeRoot() else {
+      throw ToolError("\(directory) is not in a git working tree.")
+    }
+    return root
+  }
+
   /// Runs Git with pathspecs taken literally, so file names containing glob characters name only themselves.
   private func run(_ arguments: [String]) throws -> CommandResult {
     try ValidationProcess(workingDirectory: workingDirectory).capture(["git", "--literal-pathspecs"] + arguments)

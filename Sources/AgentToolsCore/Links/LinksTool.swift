@@ -69,7 +69,10 @@ struct LinksTool {
 
   /// Returns the root of the checkout holding `directory`.
   private func root() throws -> String {
-    try GitQuery(workingDirectory: directory).output(["rev-parse", "--show-toplevel"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let root = try GitQuery(workingDirectory: directory).workingTreeRoot() else {
+      throw ToolError("\(directory) is not in a git working tree.")
+    }
+    return root
   }
 
   /// Sorts findings into a report's broken and unverified lists.
