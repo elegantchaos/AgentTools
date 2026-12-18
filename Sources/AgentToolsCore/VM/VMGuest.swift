@@ -102,7 +102,7 @@ struct VMGuest {
 
   /// Reads the guest's macOS and Xcode versions, throwing when ssh fails.
   func softwareVersions() throws -> SoftwareVersions {
-    let result = try Self.capture(sshArguments(script: SoftwareVersions.guestScript))
+    let result = try Self.capture(sshArguments(script: SoftwareVersions.guestScript()))
     guard result.status == 0 else {
       throw ToolError("Could not read the guest's versions: \(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
     }

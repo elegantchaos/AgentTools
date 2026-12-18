@@ -67,6 +67,12 @@ struct BaseImageCheckTests {
     #expect(SoftwareVersions(guestOutput: "") == SoftwareVersions(macOS: nil, xcode: nil))
   }
 
+  /// The guest script reports no Xcode when the app is missing, without taking PlistBuddy's complaint for a version.
+  @Test func guestScriptWithoutXcode() throws {
+    let result = try VMGuest.capture(["/bin/sh", "-c", SoftwareVersions.guestScript(xcode: "/nonexistent/Xcode.app")])
+    #expect(SoftwareVersions(guestOutput: result.stdout).xcode == nil)
+  }
+
   /// The selected Xcode is the app two levels above the developer directory `xcode-select -p` prints; Command Line
   /// Tools have no app.
   @Test(arguments: [

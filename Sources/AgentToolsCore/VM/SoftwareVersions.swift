@@ -20,10 +20,12 @@ struct SoftwareVersions: Equatable {
 
 extension SoftwareVersions {
   /// A guest shell command that prints `macOS=<version>` and `xcode=<version>` lines, leaving a value empty when it
-  /// cannot be read. The guest's Xcode is always `/Applications/Xcode.app`.
-  static let guestScript =
+  /// cannot be read. `xcode` is the app to read, which in a guest is always `/Applications/Xcode.app`.
+  static func guestScript(xcode: String = "/Applications/Xcode.app") -> String {
     "echo \"macOS=$(sw_vers -productVersion 2>/dev/null)\"; "
-    + "echo \"xcode=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Xcode.app/Contents/Info.plist 2>/dev/null)\""
+      + "plist='\(xcode)/Contents/Info.plist'; "
+      + "echo \"xcode=$([ -f \"$plist\" ] && /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \"$plist\" 2>/dev/null)\""
+  }
 
   /// Reads the versions from the output of `guestScript`.
   init(guestOutput: String) {
