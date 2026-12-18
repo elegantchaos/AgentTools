@@ -91,7 +91,7 @@ struct VMStartCommand: AsyncParsableCommand {
   /// failure to read the versions is itself only a warning.
   private func baseImageWarnings(guest: VMGuest, base: String) -> [String] {
     do {
-      return BaseImageCheck(base: base, host: .host(), guest: try guest.softwareVersions()).warnings
+      return BaseImageCheck(subject: .baseImage(base), host: .host(), guest: try guest.softwareVersions()).warnings
     } catch {
       return ["Could not check whether the base image \(base) is up to date: \(error)"]
     }

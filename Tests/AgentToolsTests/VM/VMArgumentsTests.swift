@@ -16,7 +16,8 @@ struct VMArgumentsTests {
   /// The options every ssh and scp call passes.
   private let options = [
     "-i", "/keys/id", "-o", "IdentitiesOnly=yes", "-o", "UserKnownHostsFile=/keys/known hosts", "-o", "BatchMode=yes",
-    "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=30", "-o", "LogLevel=ERROR",
+    "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=5",
+    "-o", "ServerAliveCountMax=3", "-o", "LogLevel=ERROR",
   ]
 
   /// A headless run shares the folder read-only under a fixed name; a windowed run omits `--no-graphics`.

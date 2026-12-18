@@ -32,6 +32,19 @@ struct GitQueryTests {
     #expect(URL(fileURLWithPath: found).resolvingSymlinksInPath() == repo.resolvingSymlinksInPath())
   }
 
+  /// Only Git's line terminator is removed, so a root whose name ends in a space is kept exactly.
+  @Test func workingTreeRootKeepsTrailingSpace() throws {
+    defer { try? FileManager.default.removeItem(at: root) }
+    let repo = root.appending(path: "repo ")
+    try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+    let initialise = try ValidationProcess(workingDirectory: repo.path).capture(["git", "init", "--quiet"])
+    try #require(initialise.status == 0, "git init failed: \(initialise.stderr)")
+
+    let found = try #require(try GitQuery(workingDirectory: repo.path).workingTreeRoot())
+
+    #expect(found.hasSuffix("/repo "))
+  }
+
   /// Outside any repository there is no working tree root.
   @Test func noWorkingTreeRootOutsideRepository() throws {
     defer { try? FileManager.default.removeItem(at: root) }

@@ -34,6 +34,11 @@ enum VMClone {
     }
   }
 
+  /// Returns the clones among `machines`: those with the prefix, except the base image.
+  static func clones(in machines: [Tart.Machine], base: String) -> [Tart.Machine] {
+    machines.filter { isClone($0.name) && $0.name != base }
+  }
+
   /// Throws unless `base` is among `machines` and stopped: a clone of a running image can copy its disk mid-write.
   static func requireClonable(base: String, machines: [Tart.Machine]) throws {
     guard let machine = machines.first(where: { $0.name == base }) else {

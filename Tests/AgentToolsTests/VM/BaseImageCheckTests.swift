@@ -14,7 +14,7 @@ struct BaseImageCheckTests {
 
   /// Returns the warnings for a clone with `guest` versions.
   private func warnings(_ guest: SoftwareVersions, host: SoftwareVersions? = nil) -> [String] {
-    BaseImageCheck(base: "golden-gate", host: host ?? self.host, guest: guest).warnings
+    BaseImageCheck(subject: .baseImage("golden-gate"), host: host ?? self.host, guest: guest).warnings
   }
 
   /// Matching or newer versions give no warning, whatever their number of components.
@@ -39,8 +39,15 @@ struct BaseImageCheckTests {
 
   /// A guest without Xcode is a warning, naming the host's version when there is one.
   @Test func missingGuestXcode() {
-    #expect(warnings(SoftwareVersions(macOS: "27.3", xcode: nil)) == ["The base image golden-gate has no /Applications/Xcode.app; install Xcode 27.3 in it."])
-    #expect(warnings(SoftwareVersions(macOS: "27.3", xcode: nil), host: SoftwareVersions(macOS: "27.3", xcode: nil)) == ["The base image golden-gate has no /Applications/Xcode.app; install Xcode in it."])
+    #expect(warnings(SoftwareVersions(macOS: "27.3", xcode: nil)) == ["The base image golden-gate has no /Applications/Xcode.app; install Xcode 27.3 in the base image."])
+    #expect(warnings(SoftwareVersions(macOS: "27.3", xcode: nil), host: SoftwareVersions(macOS: "27.3", xcode: nil)) == ["The base image golden-gate has no /Applications/Xcode.app; install Xcode in the base image."])
+  }
+
+  /// A running clone is named as itself, since it may have been cloned from an older base image than the one
+  /// configured now.
+  @Test func cloneSubject() {
+    let check = BaseImageCheck(subject: .clone("agt-old"), host: host, guest: SoftwareVersions(macOS: "27.2", xcode: "27.3"))
+    #expect(check.warnings == ["The clone agt-old has macOS 27.2, older than this Mac's 27.3; update the base image."])
   }
 
   /// A guest whose macOS version could not be read says so instead of passing silently.

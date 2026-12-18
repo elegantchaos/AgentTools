@@ -21,3 +21,18 @@ Targeted validation of `AgentToolsCore` passed; each new test failed first for t
 ## Tart Home On The Mac Studio
 
 Sam wants VMs on the external volume. tart keeps `vms`, `cache` and `tmp` inside its home, so `vm.home` is `/Volumes/Models/tart`, with his `ipsw` and `share` folders moving in beside them. tart should leave other folders in its home alone, though nobody has checked its source; a `tart list` after the move will show whether it is confused.
+
+## Review Follow-Up
+
+The [PR #31 review](../Reviews/PR31%20Review%202026-12-18.md) raised six findings.
+
+- **2, version attribution:** `vm check` names the clone it read, since a long-running clone may come from an older base image than the configured one. `start` still names the base image.
+- **3, stalled probe:** ssh now sends keep-alives every five seconds and gives up after three missed replies, so a guest that stops answering ends the session in about fifteen seconds. A host-side process deadline was not added. The probe runs two local commands that cannot hang while the guest answers, and a deadline would need a new timed runner.
+- **4, exact paths:** `GitQuery.line` removes only Git's line terminator. Root lookup, `agt links`' prefix and worktree setup now share it, so a path ending in a space survives.
+- **5, empty home:** an empty `vm.home` is an error. The README now says which VM paths resolve against the repository and which against the home directory.
+- **6, output order:** `vm check` flushes its own output before streaming `softwareupdate`.
+- **1, ownership:** `vm list` and automatic selection now leave out a base image that has the `agt-` prefix. Tracking which clones agt made, beyond the prefix rule in `agt vm` Only Touches Its Own Clones (0011), was left for Sam to decide.
+
+## The Base Image Update
+
+The resize recipe in tart's FAQ deletes the fallback recovery container to grow the main one. After that, the guest's 27.3 update failed at personalisation (MSU error 1256). The update's descriptor includes the system fallback recovery, and an earlier attempt, before the resize, had got past personalisation and failed only for want of space. A fresh copy of the untouched image, with Xcode deleted to make room, got past that point. The planned replacement moves the recovery container to the end of a larger disk, so the main container can grow without losing it.

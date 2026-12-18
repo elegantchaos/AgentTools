@@ -19,7 +19,7 @@ struct VMCloneOptions: ParsableArguments {
       try VMClone.requireDisposable(name, base: settings.baseImage)
       return name
     }
-    let clones = try tart.list().filter { VMClone.isClone($0.name) && $0.name != settings.baseImage && (!running || $0.isRunning) }
+    let clones = VMClone.clones(in: try tart.list(), base: settings.baseImage).filter { !running || $0.isRunning }
     guard clones.count == 1, let clone = clones.first else {
       let kind = running ? "running clone" : "clone"
       let names = clones.map(\.name).joined(separator: ", ")

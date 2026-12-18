@@ -116,6 +116,16 @@ struct VMSettingsTests {
     #expect(settings.home == home.appending(path: "VMs/tart").path)
   }
 
+  /// An empty `vm.home` is refused, instead of resolving to the user's home and moving tart's store there.
+  @Test func emptyTartHome() async throws {
+    defer { try? FileManager.default.removeItem(at: root) }
+    try write(#"{"vm": {"home": ""}}"#, to: userConfig)
+
+    await #expect(throws: ToolError.self) {
+      try await VMSettings.load(directory: repo, homeDirectory: home, environment: [:])
+    }
+  }
+
   /// Run from a subdirectory of a repository, the settings still come from the repository's own files.
   @Test func subdirectoryOfRepository() async throws {
     defer { try? FileManager.default.removeItem(at: root) }

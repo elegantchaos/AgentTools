@@ -28,7 +28,12 @@ struct GitQuery {
 
   /// Returns the top level of the working tree holding `workingDirectory`, or `nil` outside one.
   func workingTreeRoot() throws -> String? {
-    try outputIfSuccessful(["rev-parse", "--show-toplevel"])?.trimmingCharacters(in: .whitespacesAndNewlines)
+    try outputIfSuccessful(["rev-parse", "--show-toplevel"]).map(Self.line)
+  }
+
+  /// Returns a one-line result with only Git's line terminator removed, since a path can end in whitespace.
+  static func line(_ output: String) -> String {
+    output.hasSuffix("\n") ? String(output.dropLast()) : output
   }
 
   /// Returns the top level of the working tree holding the current directory, or throws outside one, so commands

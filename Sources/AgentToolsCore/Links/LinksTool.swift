@@ -32,7 +32,7 @@ struct LinksTool {
     guard try git.output(["rev-parse", "--is-shallow-repository"]).hasPrefix("false") else {
       throw ToolError("This is a shallow clone, so the revisions that links pointed at cannot be found reliably. Run `git fetch --unshallow` first.")
     }
-    let prefix = try GitQuery(workingDirectory: directory).output(["rev-parse", "--show-prefix"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    let prefix = GitQuery.line(try GitQuery(workingDirectory: directory).output(["rev-parse", "--show-prefix"]))
     let historyPaths =
       try paths.isEmpty
       ? Self.defaultHistoryPaths

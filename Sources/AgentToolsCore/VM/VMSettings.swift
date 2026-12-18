@@ -55,6 +55,11 @@ struct VMSettings: Equatable {
       return URL(fileURLWithPath: expanded, relativeTo: base).standardizedFileURL.path
     }
 
+    let tartHome = config.string(forKey: "vm.home")
+    guard tartHome?.isEmpty != true else {
+      throw ToolError("vm.home is empty; set it to the folder tart keeps its VMs in, or remove it to use tart's default.")
+    }
+
     return VMSettings(
       baseImage: config.string(forKey: "vm.baseImage") ?? "golden-gate",
       guestUser: config.string(forKey: "vm.guestUser") ?? "tester",
@@ -63,7 +68,7 @@ struct VMSettings: Equatable {
       guestAgt: config.string(forKey: "vm.guestAgt") ?? "/usr/local/bin/agt",
       scheme: config.string(forKey: "vm.scheme") ?? config.stringArray(forKey: "validate.schemes")?.first,
       share: path(config.string(forKey: "vm.share") ?? ValidationPaths(repoPath: repoPath).debugProductsPath, base: repo),
-      home: config.string(forKey: "vm.home").map { path($0, base: homeURL) }
+      home: tartHome.map { path($0, base: homeURL) }
     )
   }
 

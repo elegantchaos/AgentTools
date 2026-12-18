@@ -126,11 +126,14 @@ struct VMGuest {
     ["ssh"] + options(connectTimeout: connectTimeout) + ["\(user)@\(host)", "--", script]
   }
 
-  /// The options shared by ssh and scp. `connectTimeout` also bounds the ssh handshake, banner exchange included.
+  /// The options shared by ssh and scp. `connectTimeout` also bounds the ssh handshake, banner exchange included;
+  /// the keep-alives end a session whose guest stops answering, after about fifteen seconds, so a hung clone cannot
+  /// hold a command forever.
   private func options(connectTimeout: Int) -> [String] {
     [
       "-i", sshKey, "-o", "IdentitiesOnly=yes", "-o", "UserKnownHostsFile=\(knownHosts)", "-o", "BatchMode=yes",
-      "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=\(connectTimeout)", "-o", "LogLevel=ERROR",
+      "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=\(connectTimeout)", "-o", "ServerAliveInterval=5",
+      "-o", "ServerAliveCountMax=3", "-o", "LogLevel=ERROR",
     ]
   }
 
