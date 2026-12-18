@@ -31,7 +31,7 @@ The [PR #31 review](../Reviews/PR31%20Review%202026-12-18.md) raised six finding
 - **4, exact paths:** `GitQuery.line` removes only Git's line terminator. Root lookup, `agt links`' prefix and worktree setup now share it, so a path ending in a space survives.
 - **5, empty home:** an empty `vm.home` is an error. The README now says which VM paths resolve against the repository and which against the home directory.
 - **6, output order:** `vm check` flushes its own output before streaming `softwareupdate`.
-- **1, ownership:** `vm list` and automatic selection now leave out a base image that has the `agt-` prefix. Tracking which clones agt made, beyond the prefix rule in `agt vm` Only Touches Its Own Clones (0011), was left for Sam to decide.
+- **1, ownership:** `vm list` and automatic selection now leave out a base image that has the `agt-` prefix. Sam kept the prefix rule in `agt vm` Only Touches Its Own Clones (0011) instead of tracking which clones agt made: a hand-named `agt-` VM is the only case it misses, and a record of clones could drift from tart's own list.
 
 ## The Base Image Update
 
