@@ -23,7 +23,7 @@ agt <command>
 
 Show the installed version with `agt --version`.
 
-`agt refresh`, `agt rules` and `agt skills` use `~/.local/share/agents` by default and can run from any directory. Set `AGENTS_REPO_ROOT` to use a different checkout. The default checkout must contain `skills/`, `runtimes/` and `COMMON.md`. Run `agt format` and `agt validate` from the root of the Swift repository being checked. `agt sandbox configure`, `agt calendar` and `agt ui` run anywhere. `agt links` runs anywhere inside a Git checkout. `agt vm` reads its settings from the repository it runs in, when there is one, and otherwise from your own configuration.
+`agt refresh`, `agt rules` and `agt skills` use `~/.local/share/agents` by default and can run from any directory. Set `AGENTS_REPO_ROOT` to use a different checkout. The default checkout must contain `skills/`, `runtimes/` and `COMMON.md`. Run `agt format`, `agt prepare` and `agt validate` from anywhere inside the Swift repository being checked; they act on the root of its git working tree. `agt sandbox configure`, `agt calendar` and `agt ui` run anywhere. `agt links` runs anywhere inside a Git checkout. `agt vm` reads its settings from the repository holding the directory it runs in, when there is one, and otherwise from your own configuration. Your own configuration is `~/.config/agt/config.json`, or `$XDG_CONFIG_HOME/agt/config.json` when that variable is set to an absolute path.
 
 ### Local Claude Code
 
@@ -113,7 +113,7 @@ Use `--no-prompt` on either query to suppress permission requests, for example `
 
 An agent sandbox can make EventKit report permission as undetermined even when access has already been granted. Run queries outside the sandbox through the agent's approval flow. If a sandboxed query fails, retry it outside; a failed request alone does not establish that permission was denied. Permission-request failures name the resource and preserve the macOS error domain and code. These commands do not change sandbox settings or escalate themselves.
 
-To include only some calendars or reminder lists, name them in `~/.agt/config.json`:
+To include only some calendars or reminder lists, name them in your `~/.config/agt/config.json`:
 
 ```json
 {
@@ -160,20 +160,22 @@ agt vm launch --env TEST_MUTATION_STORE=local Leaves.app -- -FeatureMode develop
 agt vm ui tree --app com.elegantchaos.Bookish --depth 8
 agt vm ui press "Add Book" --role AXButton
 agt vm ui screenshot shot.png --app com.elegantchaos.Bookish
+agt vm check
 agt vm stop
 ```
 
-`start` clones the base image, boots the clone headless, or with a window to watch when given `--window`, and shares a host folder with it read-only. It returns once the guest user owns the console and Finder is running, printing the clone's name and address. The share defaults to validation's Debug build products, where targeted validation and `--build` put them; `--share` names another folder. `--build` first builds the scheme for macOS, as `agt validate --target <scheme>` does. If the clone does not become ready, it is deleted, and the error names tart's log.
+`start` refuses while the base image is running, since a copy of a running image's disk can be caught mid-write. Otherwise it clones the base image, boots the clone headless, or with a window to watch when given `--window`, and shares a host folder with it read-only. It returns once the guest user owns the console and Finder is running, printing the clone's name and address. The share defaults to validation's Debug build products, where targeted validation and `--build` put them; `--share` names another folder. `--build` first builds the scheme for macOS, as `agt validate --target <scheme>` does. If the clone does not become ready, it is deleted, and the error names tart's log. Once the clone is ready, `start` compares its macOS version and the version of its `/Applications/Xcode.app` with this Mac's macOS and the Xcode that `xcode-select` selects, and prints a warning naming both versions when the clone's is older or its Xcode is missing. A clone is a copy of the base image, so the warning means the base image needs updating; it never stops the clone starting.
 
-`launch` opens an app as the guest user, from a path relative to the share or an absolute guest path. Repeat `--env NAME=VALUE` to set variables for the new app process, and put app arguments after `--`. Names are case-sensitive shell identifiers. Values are literal strings and may be empty or contain equals signs. The last `--env` for a name wins. Quit any running instance before changing its launch environment. `ui` passes everything after its own options to the guest's `agt ui` and exits with its status. A screenshot's path is a host path: the guest writes a temporary file, which is copied back and deleted. `stop` stops the clone and deletes it, or with `--keep` leaves it stopped. `list` shows the clones and their states.
+`launch` opens an app as the guest user, from a path relative to the share or an absolute guest path. Repeat `--env NAME=VALUE` to set variables for the new app process, and put app arguments after `--`. Names are case-sensitive shell identifiers. Values are literal strings and may be empty or contain equals signs. The last `--env` for a name wins. Quit any running instance before changing its launch environment. `ui` passes everything after its own options to the guest's `agt ui` and exits with its status. A screenshot's path is a host path: the guest writes a temporary file, which is copied back and deleted. `check` makes the same version comparison in a running clone, then lists the updates pending in the guest with `softwareupdate --list`, which needs the network and can be slow but downloads nothing. `stop` stops the clone and deletes it, or with `--keep` leaves it stopped. `list` shows the clones and their states.
 
-Clone names start with `agt-`. When only one clone is running, `launch`, `ui` and `stop` use it; otherwise pass `--name`. `agt vm` never stops, deletes or drives the base image, or any VM whose name lacks the prefix.
+Clone names start with `agt-`. When only one clone is running, `launch`, `ui`, `check` and `stop` use it; otherwise pass `--name`. `agt vm` never stops, deletes or drives the base image, or any VM whose name lacks the prefix.
 
-Settings come from the `vm` key of the project's `.agt/local/config.json` and `.agt/config.json`, then your `~/.agt/config.json`; the first file that sets a value wins. Put machine-specific values in your own file and project values in the project's. Environment defaults are layered per variable in the same file order. Command-line assignments override them:
+Settings come from the `vm` key of the project's `.agt/local/config.json` and `.agt/config.json`, then your `~/.config/agt/config.json`; the first file that sets a value wins. Put machine-specific values in your own file and project values in the project's. Environment defaults are layered per variable in the same file order. Command-line assignments override them:
 
 ```json
 {
   "vm": {
+    "home": "/Volumes/VMs/tart",
     "baseImage": "golden-gate",
     "guestUser": "tester",
     "sshKey": "~/.tart/ssh/id_ed25519",
@@ -186,7 +188,9 @@ Settings come from the `vm` key of the project's `.agt/local/config.json` and `.
 }
 ```
 
-The example sets a launch environment and a scheme. By default the environment dictionary is empty, and the scheme comes from the first of `validate.schemes`. The other entries show their defaults. Relative paths are relative to the repository, and `~` to your home. ssh and scp use only the configured key and known hosts file, never `~/.ssh`, in batch mode. Clones share the base image's host key but can reuse each other's addresses, so `start` forgets any key recorded for the new clone's address in that file, and the clone's key is accepted on first contact. An agent's sandbox blocks tart and ssh to the clone, so run `agt vm` outside it.
+The example sets a tart home, a launch environment and a scheme. The other entries show their defaults.
+
+`home` is the folder tart keeps its VMs in. When it is set, `agt vm` runs every tart command with `TART_HOME` set to it, so the base image and clones live there; it must already exist, so an unmounted volume is reported instead of tart starting an empty home. Without it, tart uses its own default, `~/.tart`. It is machine-specific, so set it in your own file. tart keeps its VMs in a `vms` folder inside its home, next to `cache` and `tmp`, and the ssh defaults stay in `~/.tart/ssh` wherever the home is. By default the environment dictionary is empty, and the scheme comes from the first of `validate.schemes`. Relative paths are relative to the repository, and `~` to your home. ssh and scp use only the configured key and known hosts file, never `~/.ssh`, in batch mode. Clones share the base image's host key but can reuse each other's addresses, so `start` forgets any key recorded for the new clone's address in that file, and the clone's key is accepted on first contact. An agent's sandbox blocks tart and ssh to the clone, so run `agt vm` outside it.
 
 ### Links
 
