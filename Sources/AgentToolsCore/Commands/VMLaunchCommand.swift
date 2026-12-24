@@ -12,14 +12,19 @@ struct VMLaunchCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "launch",
     abstract: "Open an application in a clone.",
-    discussion: "Pass launch arguments after --, as in `agt vm launch --env TEST_MUTATION_STORE=local Leaves.app -- -FeatureMode development`."
+    discussion: """
+      Pass launch arguments after --, as in \
+      `agt vm launch --env TEST_MUTATION_STORE=local Leaves.app -- -FeatureMode development`. \
+      Environment variables apply to the clone's whole desktop session, so an app reopened there keeps them. \
+      Each launch replaces the variables the last one set. Launch arguments apply to that launch only.
+      """
   )
 
   /// The clone to use.
   @OptionGroup var clone: VMCloneOptions
 
   /// Environment assignments that override the configured defaults.
-  @Option(help: ArgumentHelp("Set an environment variable for the app. Repeat for multiple variables.", valueName: "NAME=VALUE"))
+  @Option(help: ArgumentHelp("Set an environment variable in the clone's desktop session. Repeat for multiple variables.", valueName: "NAME=VALUE"))
   var env: [String] = []
 
   /// The application's path in the guest.
@@ -51,12 +56,13 @@ struct VMLaunchCommand: AsyncParsableCommand {
     return environment
   }
 
-  /// Opens the application with `open` over ssh.
+  /// Sets the environment of the guest's desktop session, then opens the application with `open` over ssh.
   mutating func run() async throws {
     let settings = try await VMSettings.load()
     let environment = try launchEnvironment(defaults: try VMSettings.loadLaunchEnvironment())
     let guest = try clone.guest(tart: try Tart.current(settings: settings), settings: settings)
-    let command = VMGuest.launchCommand(app: application, arguments: arguments, environment: environment)
+    try guest.setSessionEnvironment(VMSessionEnvironment(variables: environment))
+    let command = VMGuest.launchCommand(app: application, arguments: arguments)
     let result = try guest.capture(command)
     guard result.status == 0 else {
       throw ToolError("Could not open \(command[1]): \(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")

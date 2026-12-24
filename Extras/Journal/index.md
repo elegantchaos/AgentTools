@@ -1,8 +1,10 @@
 # Development Journal
 
+- [2026-12-24 Session Environment For VM Launches](2026-12-24-vm-session-environment.md) — `agt vm launch` sets variables in the clone's desktop session, so reopened apps keep them; each launch replaces the last one's.
+
 - [2026-12-18 VM Base Image Checks And Tart Home](2026-12-18-vm-base-image-and-home.md) — `agt vm` warns when the base image is behind the host, refuses a running base, uses `vm.home` as `TART_HOME`, and allows slow ssh handshakes; `agt`'s own files follow XDG (0012); repository commands work from subdirectories.
 
-- [2026-12-14 Environment For VM Launches](2026-12-14-vm-launch-environment.md) — Added launch environment defaults and overrides and verified local storage in Tart.
+- [2026-12-14 Environment For VM Launches](2026-12-14-vm-launch-environment.md) — Added launch environment defaults and overrides and verified local storage in Tart. [Session environment](2026-12-24-vm-session-environment.md) replaced `open --env`.
 
 - [2026-12-09 Bookish Validation Defect Follow-Ups](2026-12-09-bookish-validation-defect-follow-ups.md) — Recorded two validation candidates for scheme metadata and stale resource layouts.
 
