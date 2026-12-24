@@ -40,6 +40,14 @@ struct VMCommandParsingTests {
     #expect(throws: ToolError.self) { try command.launchEnvironment(defaults: [:]) }
   }
 
+  /// The name `agt` keeps its own list of session variables under is refused, naming it, from configuration or options.
+  @Test(arguments: [(["\(VMSessionEnvironment.namesVariable)=OTHER"], [:]), ([], [VMSessionEnvironment.namesVariable: "OTHER"])])
+  func reservedLaunchEnvironment(assignments: [String], defaults: [String: String]) throws {
+    let command = try VMLaunchCommand.parse(assignments.flatMap { ["--env", $0] } + ["Leaves.app"])
+    let error = #expect(throws: ToolError.self) { try command.launchEnvironment(defaults: defaults) }
+    #expect(error?.description.contains(VMSessionEnvironment.namesVariable) == true)
+  }
+
   /// `vm start` boots headless with the configured share unless told otherwise.
   @Test func startDefaults() throws {
     let plain = try VMStartCommand.parse([])

@@ -16,7 +16,8 @@ struct VMLaunchCommand: AsyncParsableCommand {
       Pass launch arguments after --, as in \
       `agt vm launch --env TEST_MUTATION_STORE=local Leaves.app -- -FeatureMode development`. \
       Environment variables apply to the clone's whole desktop session, so an app reopened there keeps them. \
-      Each launch replaces the variables the last one set. Launch arguments apply to that launch only.
+      Each launch replaces the variables the last one set, even if the app then fails to open. \
+      \(VMSessionEnvironment.namesVariable) is reserved. Launch arguments apply to that launch only.
       """
   )
 
@@ -52,6 +53,9 @@ struct VMLaunchCommand: AsyncParsableCommand {
       })
     else {
       throw ToolError("Invalid launch environment. Names must be shell identifiers and values cannot contain NUL.")
+    }
+    guard environment[VMSessionEnvironment.namesVariable] == nil else {
+      throw ToolError("\(VMSessionEnvironment.namesVariable) is reserved: agt keeps the names of the variables it set there.")
     }
     return environment
   }

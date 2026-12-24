@@ -15,8 +15,8 @@ struct VMSessionEnvironment {
   /// Variable names, which must be shell identifiers, and their literal values.
   let variables: [String: String]
 
-  /// The session variable listing the names the latest launch set, separated by spaces.
-  private static let namesVariable = "AGT_VM_ENVIRONMENT"
+  /// The session variable listing the names the latest launch set, separated by spaces. `variables` must not hold it.
+  static let namesVariable = "AGT_VM_ENVIRONMENT"
 
   /// Seconds to wait for the desktop session to run the job.
   private static let timeout = 10
