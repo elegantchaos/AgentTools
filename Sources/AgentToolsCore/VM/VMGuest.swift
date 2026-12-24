@@ -79,11 +79,10 @@ struct VMGuest {
     ["scp"] + options(connectTimeout: Self.commandConnectTimeout) + ["\(user)@\(host):\(guestPath)", hostPath]
   }
 
-  /// Returns the guest command that opens `app`, a path relative to the share unless absolute, with launch arguments and environment.
-  static func launchCommand(app: String, arguments: [String], environment: [String: String] = [:]) -> [String] {
+  /// Returns the guest command that opens `app`, a path relative to the share unless absolute, with launch arguments.
+  static func launchCommand(app: String, arguments: [String]) -> [String] {
     let path = app.hasPrefix("/") ? app : "\(sharePath)/\(app)"
-    let environmentOptions = environment.sorted { $0.key < $1.key }.flatMap { ["--env", "\($0.key)=\($0.value)"] }
-    return ["open", path] + environmentOptions + (arguments.isEmpty ? [] : ["--args"] + arguments)
+    return ["open", path] + (arguments.isEmpty ? [] : ["--args"] + arguments)
   }
 
   /// Returns `word` quoted for a POSIX shell, leaving words made only of safe characters bare.
@@ -98,6 +97,14 @@ struct VMGuest {
   /// Runs `command` in the guest and captures its output.
   func capture(_ command: [String]) throws -> CommandResult {
     try Self.capture(sshArguments(command))
+  }
+
+  /// Replaces the variables an earlier launch gave the guest's desktop session with those in `environment`.
+  func setSessionEnvironment(_ environment: VMSessionEnvironment) throws {
+    let result = try capture(["/bin/sh", "-c", environment.script])
+    guard result.status == 0 else {
+      throw ToolError("Could not set the guest's environment: \(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
+    }
   }
 
   /// Reads the guest's macOS and Xcode versions, throwing when ssh fails.
