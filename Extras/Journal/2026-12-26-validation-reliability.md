@@ -11,3 +11,9 @@ On PR #30 the local main at 8ae2bbe selected 91 files for a three-file documenta
 ## Developer Examples
 
 Checked the [example cases](2026-12-14-example-app-validation.md) in an isolated copy of NavigationFlexiView at d1e38a2. The default plan included only the library. Explicit workspace selection built Example for macOS and iOS in both Extras/Example and Developer/Demo. After pointing the project at an ignored package copy, full validation named the project and missing dependency before scheme discovery. Targeted macOS validation built the live example. Tests cover both the JSON project.xcproj and project.pbxproj formats.
+
+## Bookish Replay
+
+A subsequent run in a disposable Bookish clone reproduced the failure. Run `agt validate --full --platforms iOS --test-platforms iOS` on 5ebbac80, then ee307f1f, then 5ebbac80 again. The middle revision moves resources from BookishApp to BookishCatalogue. Version 4.8.0 passed the first two runs. On the reverse switch the build passed and the test log listed 166 failure entries including repeats. Both bundles survived in Products and IndexSectionSeed.bookish.json was absent from BookishAppTests.xctest. A clean run passed on the same simulator.
+
+The candidate at 96f0010 passed both switches without explicit cleaning. On the reverse switch the seed was back in the BookishApp bundle in the app and test product, matching the clean layout.
