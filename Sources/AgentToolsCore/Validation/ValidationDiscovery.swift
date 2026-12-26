@@ -40,12 +40,12 @@ enum ValidationDiscovery {
 
   /// Returns the explicit workspace when valid, or the repository's workspace, preferring one named after the repository.
   static func workspace(override: String?, repoPath: String) -> String? {
-    container(override: override, suffix: ".xcworkspace", marker: "contents.xcworkspacedata", repoPath: repoPath)
+    container(override: override, suffix: ".xcworkspace", markers: ["contents.xcworkspacedata"], repoPath: repoPath)
   }
 
   /// Returns the explicit project when valid, or the repository's project, preferring one named after the repository.
   static func project(override: String?, repoPath: String) -> String? {
-    container(override: override, suffix: ".xcodeproj", marker: "project.pbxproj", repoPath: repoPath)
+    container(override: override, suffix: ".xcodeproj", markers: projectFiles, repoPath: repoPath)
   }
 
   /// Returns `true` when a repository-relative path lies inside a `Resources` directory under `Tests`, where fixtures live.
@@ -102,20 +102,49 @@ enum ValidationDiscovery {
     return reached
   }
 
-  /// Returns the directories of the packages a workspace or project references, resolved against their files.
+  /// Both project formats affect discovery and its cache.
+  private static let projectFiles = ["project.xcproj", "project.pbxproj"]
+
+  /// Returns package roots from project references and direct workspace members.
   static func referencedPackages(container: [String]) -> [String] {
+    references(container: container).map(\.path)
+  }
+
+  /// Diagnose explicit project dependencies before Xcode attempts resolution in a pinned checkout.
+  static func checkLocalPackages(container: [String], repoPath: String) throws {
+    let root = URL(fileURLWithPath: repoPath).resolvingSymlinksInPath().path
+    for reference in references(container: container) {
+      guard let project = reference.project else { continue }
+      let package = URL(fileURLWithPath: reference.path).appending(path: "Package.swift").resolvingSymlinksInPath()
+      guard package.path.hasPrefix(root + "/"), fileExists(package.path) else {
+        throw ToolError("\(project) references a local package unavailable in the committed snapshot: \(reference.path). Track the package in the repository or a pinned submodule for committed validation. Use --target <scheme> for a live macOS build.")
+      }
+    }
+  }
+
+  /// Keep the owning project to distinguish explicit local packages from other workspace members.
+  private static func references(container: [String]) -> [(project: String?, path: String)] {
     guard container.count == 2 else { return [] }
     let path = container[1]
     let directory = URL(fileURLWithPath: path).deletingLastPathComponent()
     if container[0] == "-project" {
-      guard let contents = try? String(contentsOfFile: "\(path)/project.pbxproj", encoding: .utf8) else { return [] }
-      return XcodeSchemes.localPackagePaths(fromProjectFile: contents).map { directory.appendingPathComponent($0).standardizedFileURL.path }
+      let local: [String]
+      if let data = try? Data(contentsOf: URL(fileURLWithPath: "\(path)/project.xcproj")),
+        let project = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        let packages = project["packages"] as? [[String: Any]]
+      {
+        local = packages.compactMap { ($0["kind"] as? String) == "local" ? $0["path"] as? String : nil }
+      } else if let contents = try? String(contentsOfFile: "\(path)/project.pbxproj", encoding: .utf8) {
+        local = XcodeSchemes.localPackagePaths(fromProjectFile: contents)
+      } else {
+        return []
+      }
+      return local.map { (path, resolvePath($0, repoPath: directory.path)) }
     }
     guard let contents = try? String(contentsOfFile: "\(path)/contents.xcworkspacedata", encoding: .utf8) else { return [] }
-    return XcodeSchemes.memberPaths(fromWorkspaceData: contents).flatMap { member -> [String] in
-      let memberURL = member.hasPrefix("/") ? URL(fileURLWithPath: member) : directory.appendingPathComponent(member)
-      let memberPath = memberURL.standardizedFileURL.path
-      return member.hasSuffix(".xcodeproj") ? referencedPackages(container: ["-project", memberPath]) : [memberPath]
+    return XcodeSchemes.memberPaths(fromWorkspaceData: contents).flatMap { member -> [(String?, String)] in
+      let resolved = resolvePath(member, repoPath: directory.path)
+      return member.hasSuffix(".xcodeproj") ? references(container: ["-project", resolved]) : [(nil, resolved)]
     }
   }
 
@@ -159,7 +188,7 @@ enum ValidationDiscovery {
     }
     func isDiscoveryInput(_ file: URL) -> Bool {
       let name = file.lastPathComponent
-      return isManifest(name) || name == "project.pbxproj" || name == "contents.xcworkspacedata" || name.hasSuffix(".xcscheme")
+      return isManifest(name) || projectFiles.contains(name) || name == "contents.xcworkspacedata" || name.hasSuffix(".xcscheme")
     }
     var files: [String] = []
     walk(repoPath, matching: isDiscoveryInput) { relativePath, _ in
@@ -220,9 +249,9 @@ enum ValidationDiscovery {
   }
 
   /// Resolves an Xcode container from an override or by searching the repository root.
-  private static func container(override: String?, suffix: String, marker: String, repoPath: String) -> String? {
+  private static func container(override: String?, suffix: String, markers: [String], repoPath: String) -> String? {
     func isValid(_ path: String) -> Bool {
-      isDirectory(path) && fileExists("\(path)/\(marker)")
+      isDirectory(path) && markers.contains { fileExists("\(path)/\($0)") }
     }
 
     if let override {

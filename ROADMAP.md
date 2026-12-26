@@ -8,7 +8,7 @@ This overview tracks current priorities, follow-up work and return points for `a
 
 **Current focus: validation reliability before recorded-pass reuse.**
 
-Next, add build and run commands, prepare and retire paired worktrees, improve example diagnostics and integrate workflow linting. Measure remaining storage costs before relocating builds. Follow up with the Claude profile move, VM traces and simulator recordings.
+Next, add build and run commands, prepare and retire paired worktrees, and integrate workflow linting. Measure remaining storage costs before relocating builds. Follow up with the Claude profile move, VM traces and simulator recordings.
 
 ## Current And Parked Work
 
@@ -18,7 +18,6 @@ Next, add build and run commands, prepare and retire paired worktrees, improve e
 | Reuse recorded validation passes | Committed validation skips work whose inputs already passed, as described below, with a decision record. | Planned follow-up. |
 | Retire paired worktrees | A paired validation worktree is removed or pruned when its development worktree goes away. | Open question in the [Validation Design](Extras/Documentation/Validation%20Design.md). |
 | Submodule test selection | Check the original Bookish case against the scheme-only exception. | A Git fixture covers committed upgrades and test-action changes. |
-| Developer example apps in validation | A package can opt into validation of a tracked example workspace in the same snapshot, and standalone labs get a clear diagnostic when a local dependency is absent from that snapshot. | Candidate. [Example App Validation](Extras/Journal/2026-12-14-example-app-validation.md) records the distinct cases and acceptance checks. |
 | Resource moves | Verify the original Bookish transition. | A smaller macOS and iOS fixture reproduced stale bundles. Paired builds now invalidate on possible resource removal. |
 | Retire the separate `actionlint` step | A released AgentTools lints GitHub Actions workflows in `agt format`, and the [Git skill](https://github.com/elegantchaos/Agents/blob/main/plugins/baseline/skills/git/SKILL.md) no longer tells agents to run `actionlint` themselves. | Follow-up to PR #40, once it is released. |
 | Sandbox setup for paired worktrees | `agt worktree create` and `agt prepare` create and prepare the paired worktree, so the first committed validation in a sandbox does not need Git metadata writes. | Candidate, from the PR #14 review. |

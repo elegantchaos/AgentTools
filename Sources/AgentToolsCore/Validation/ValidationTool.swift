@@ -293,6 +293,9 @@ final class ValidationTool {
     let project = ValidationDiscovery.project(override: config.projectOverride, repoPath: repoPath)
 
     let container = workspace.map { ["-workspace", $0] } ?? project.map { ["-project", $0] } ?? []
+    if snapshot != nil, config.full {
+      try ValidationDiscovery.checkLocalPackages(container: container, repoPath: repoPath)
+    }
     if !config.full || config.target != nil {
       try runFast(container: container, packageDirs: packageDirs, paths: paths)
       return

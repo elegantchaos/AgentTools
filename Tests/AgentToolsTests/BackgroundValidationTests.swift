@@ -249,6 +249,35 @@ struct BackgroundValidationTests {
     )
   }
 
+  /// Committed validation should identify an ignored local package before asking Xcode to resolve it.
+  @Test(arguments: ["project.xcproj", "project.pbxproj"])
+  func ignoredLocalPackage(_ format: String) throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let project = root.appending(path: "Lab.xcodeproj")
+    let local = root.appending(path: "Dependencies/Kit")
+    try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+    try Data().write(to: local.appending(path: "Package.swift"))
+    try ".build/\nDependencies/\n".write(to: root.appending(path: ".gitignore"), atomically: true, encoding: .utf8)
+    let contents =
+      format == "project.xcproj"
+      ? #"{"packages":[{"kind":"local","path":"Dependencies/Kit"},{"kind":"remote","path":"Ignored"}]}"#
+      : "isa = XCLocalSwiftPackageReference; relativePath = Dependencies/Kit;"
+    try contents.write(to: project.appending(path: format), atomically: true, encoding: .utf8)
+    _ = try git(["add", "."], in: root)
+    _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Lab"], in: root)
+    #expect(ValidationDiscovery.project(override: nil, repoPath: root.path) != nil)
+    #expect(ValidationDiscovery.fingerprintFiles(repoPath: root.path).contains("Lab.xcodeproj/\(format)"))
+    #expect(ValidationDiscovery.referencedPackages(container: ["-project", project.path]) == [local.path])
+    let config = try ValidateCommand.parse(["--full", "--plan"]).config(repoPath: root.path)
+    let error = try #require(throws: ToolError.self) { try ValidationTool(config: config, repoPath: root.path).run() }
+    #expect(error.description.contains("Lab.xcodeproj"))
+    #expect(error.description.contains("Dependencies/Kit"))
+    #expect(error.description.contains("--target"))
+    #expect(FileManager.default.fileExists(atPath: local.appending(path: "Package.swift").path))
+  }
+
   /// Old Xcode and SwiftPM bundles must not survive a resource move in either direction.
   @Test func movingResourcesInvalidatesProducts() throws {
     let root = try makeRepo()
