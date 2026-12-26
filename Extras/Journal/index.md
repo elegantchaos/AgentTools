@@ -6,6 +6,8 @@
 
 - [2026-12-14 Environment For VM Launches](2026-12-14-vm-launch-environment.md) — Added launch environment defaults and overrides and verified local storage in Tart. [Session environment](2026-12-24-vm-session-environment.md) replaced `open --env`.
 
+- [2026-12-14 Example App Validation](2026-12-14-example-app-validation.md) — Records validation coverage for bundled examples and the missing-dependency diagnostic for standalone labs.
+
 - [2026-12-09 Bookish Validation Defect Follow-Ups](2026-12-09-bookish-validation-defect-follow-ups.md) — Recorded two validation candidates for scheme metadata and stale resource layouts.
 
 - [2026-12-09 Split Worktree Setup](2026-12-09-split-worktree-setup.md) — Added commands for destination lookup and preparation of a worktree created by the calling runtime.
