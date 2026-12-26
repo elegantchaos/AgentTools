@@ -8,7 +8,10 @@ import Foundation
 /// Reads the platforms a scheme supports and the destinations available to test it.
 enum XcodeDestinations {
   /// Minimal build settings metadata decoded from `xcodebuild -showBuildSettings -json`.
-  private struct BuildSettingsEntry: Decodable {
+  struct BuildSettingsEntry: Decodable {
+    /// Target that owns the build settings.
+    let target: String?
+
     /// Build settings indexed by their Xcode keys.
     let buildSettings: [String: String]
   }

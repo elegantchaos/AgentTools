@@ -16,6 +16,7 @@ public struct AgentToolsCommand: AsyncParsableCommand {
     commandName: "agt",
     abstract: "Maintenance and validation tools for agent-driven development.",
     subcommands: [
+      BuildCommand.self,
       CalendarCommand.self,
       ClaudeCommand.self,
       FormatCommand.self,
@@ -24,6 +25,7 @@ public struct AgentToolsCommand: AsyncParsableCommand {
       RecordCommand.self,
       RefreshCommand.self,
       Rules.self,
+      RunCommand.self,
       Sandbox.self,
       Skills.self,
       UICommand.self,

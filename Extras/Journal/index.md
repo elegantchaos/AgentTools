@@ -9,6 +9,7 @@
 - [2026-12-26 Agents Repository Markers](2026-12-26-agents-repository-markers.md) — `agt` recognises the shared Agents checkout by `plugins/` where it used `skills/`, so Agents can drop its last standalone skills.
 
 - [2026-12-26 Validation Reliability](2026-12-26-validation-reliability.md) — Reproduced stale bundles, checked scheme-only gitlink changes and exposed stale validation baselines.
+- [2026-12-26 Live Builds And Launches](2026-12-26-build-run.md) — Added build and run for live Xcode products.
 
 - [2026-12-24 Session Environment For VM Launches](2026-12-24-vm-session-environment.md) — `agt vm launch` sets variables in the clone's desktop session, so reopened apps keep them; each launch replaces the last one's.
 
