@@ -64,6 +64,7 @@ final class ValidationTool {
     if config.status || config.wait {
       try reportBackground(waiting: config.wait)
     } else if let workerSnapshot {
+      print(workerSnapshot.baselineReport)
       try runWorker(workerSnapshot)
     } else if config.target != nil {
       guard !config.full, !config.background else {
@@ -73,6 +74,7 @@ final class ValidationTool {
     } else {
       try checkout.checkLocation()
       let request = try ValidationSnapshot(process: process, config: config)
+      print(request.baselineReport)
       if config.planOnly {
         try validateSnapshot(request)
         return

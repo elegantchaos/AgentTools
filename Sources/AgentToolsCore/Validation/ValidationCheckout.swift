@@ -61,11 +61,36 @@ struct ValidationCheckout {
       throw ToolError("Refusing to reset an unowned or non-detached checkout at \(path).")
     }
 
+    try discardObsoleteProducts(before: commit, checkout: checkout)
     _ = try git(["reset", "--hard", commit], checkout)
     _ = try git(["clean", "-ffdx", "-e", "/.build/agt/"], checkout)
     _ = try git(["submodule", "sync", "--recursive"], checkout)
     _ = try git(["submodule", "update", "--init", "--recursive", "--checkout", "--force"], checkout)
     _ = try git(["submodule", "foreach", "--recursive", "git clean -ffdx"], checkout)
+  }
+
+  /// Xcode and SwiftPM can leave obsolete bundles behind after a resource moves. Compare the last
+  /// checkout (even a plan or failed build) before resetting it, so interrupted cleanup is retried.
+  private func discardObsoleteProducts(before commit: String, checkout: ValidationProcess) throws {
+    let removed = try ValidationSnapshot.git(["diff", "--no-renames", "--diff-filter=D", "--name-only", "-z", "HEAD", commit, "--"], using: checkout)
+    guard
+      removed.split(separator: "\0").contains(where: { file in
+        let name = file.split(separator: "/").last
+        return name == "Package.swift" || !file.hasSuffix(".swift") && (!file.hasSuffix(".md") || file.contains("/Resources/"))
+      })
+    else { return }
+
+    let root = ValidationPaths(repoPath: path).root
+    guard Self.resolved(root) == Self.resolved(path) + "/.build/agt" else {
+      throw ToolError("Refusing to clean redirected validation products at \(root).")
+    }
+    let files = FileManager.default
+    for directory in ["DerivedData", "root", "packages", "swiftpm"] {
+      let output = "\(root)/\(directory)"
+      if files.fileExists(atPath: output) {
+        try files.removeItem(atPath: output)
+      }
+    }
   }
 
   /// Translates a source-relative override into the snapshot and refuses references outside it.
