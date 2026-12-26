@@ -20,7 +20,7 @@ struct RepoRootLocator {
     let defaultRoot = sharedRoot(homeDirectory: homeDirectory)
     guard isRepositoryRoot(defaultRoot, fileExistsAtPath: fileExistsAtPath) else {
       throw ToolError(
-        "Agents repository not found at \(defaultRoot.path). Expected skills/, runtimes/, and COMMON.md. Set AGENTS_REPO_ROOT to use a different checkout."
+        "Agents repository not found at \(defaultRoot.path). Expected plugins/, runtimes/, and COMMON.md. Set AGENTS_REPO_ROOT to use a different checkout."
       )
     }
     return defaultRoot
@@ -44,10 +44,10 @@ struct RepoRootLocator {
 
   /// Returns true when the directory has the expected root markers.
   private static func isRepositoryRoot(_ directory: URL, fileExistsAtPath: (String) -> Bool) -> Bool {
-    let hasSkills = fileExistsAtPath(directory.appendingPathComponent("skills").path)
+    let hasPlugins = fileExistsAtPath(directory.appendingPathComponent("plugins").path)
     let hasRuntimes = fileExistsAtPath(directory.appendingPathComponent("runtimes").path)
     let hasSharedGuidance = fileExistsAtPath(directory.appendingPathComponent("COMMON.md").path)
 
-    return hasSkills && hasRuntimes && hasSharedGuidance
+    return hasPlugins && hasRuntimes && hasSharedGuidance
   }
 }

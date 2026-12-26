@@ -23,7 +23,7 @@ agt <command>
 
 Show the installed version with `agt --version`.
 
-`agt refresh`, `agt rules` and `agt skills` use `~/.local/share/agents` by default and can run from any directory. Set `AGENTS_REPO_ROOT` to use a different checkout. The default checkout must contain `skills/`, `runtimes/` and `COMMON.md`. Run `agt format`, `agt prepare` and `agt validate` from anywhere inside the Swift repository being checked; they act on the root of its git working tree. `agt sandbox configure`, `agt calendar` and `agt ui` run anywhere. `agt links` runs anywhere inside a Git checkout. `agt vm` reads its settings from the repository holding the directory it runs in, when there is one, and otherwise from your own configuration. Your own configuration is `~/.config/agt/config.json`, or `$XDG_CONFIG_HOME/agt/config.json` when that variable is set to an absolute path.
+`agt refresh`, `agt rules` and `agt skills` use `~/.local/share/agents` by default and can run from any directory. Set `AGENTS_REPO_ROOT` to use a different checkout. The default checkout must contain `plugins/`, `runtimes/` and `COMMON.md`. Run `agt format`, `agt prepare` and `agt validate` from anywhere inside the Swift repository being checked; they act on the root of its git working tree. `agt sandbox configure`, `agt calendar` and `agt ui` run anywhere. `agt links` runs anywhere inside a Git checkout. `agt vm` reads its settings from the repository holding the directory it runs in, when there is one, and otherwise from your own configuration. Your own configuration is `~/.config/agt/config.json`, or `$XDG_CONFIG_HOME/agt/config.json` when that variable is set to an absolute path.
 
 ### Local Claude Code
 
