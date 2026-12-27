@@ -30,7 +30,7 @@ struct RepoRootLocatorTests {
     let expectedRoot = "/test-home/.local/share/agents"
     let paths = Set(
       [expectedRoot, "/test-home"].flatMap { root in
-        ["skills", "runtimes", "COMMON.md"].map { "\(root)/\($0)" }
+        ["plugins", "runtimes", "COMMON.md"].map { "\(root)/\($0)" }
       }
     )
     let root = try RepoRootLocator.locateRepoRoot(
@@ -43,11 +43,11 @@ struct RepoRootLocatorTests {
   }
 
   /// Missing or incomplete default checkouts fail clearly instead of selecting an ancestor with repository markers.
-  @Test(arguments: [["skills"], ["runtimes"], ["COMMON.md"], ["skills", "runtimes", "COMMON.md"]])
+  @Test(arguments: [["plugins"], ["runtimes"], ["COMMON.md"], ["plugins", "runtimes", "COMMON.md"]])
   func rejectsIncompleteDefaultCheckout(missingMarkers: [String]) throws {
     let expectedRoot = "/test-home/.local/share/agents"
     let paths = Set(
-      ["skills", "runtimes", "COMMON.md"].flatMap { marker in
+      ["plugins", "runtimes", "COMMON.md"].flatMap { marker in
         ["/test-home/\(marker)"] + (missingMarkers.contains(marker) ? [] : ["\(expectedRoot)/\(marker)"])
       }
     )
@@ -60,6 +60,7 @@ struct RepoRootLocatorTests {
     }
 
     #expect(error.description.contains(expectedRoot))
+    #expect(error.description.contains("Expected plugins/, runtimes/, and COMMON.md."))
     #expect(error.description.contains("AGENTS_REPO_ROOT"))
   }
 }

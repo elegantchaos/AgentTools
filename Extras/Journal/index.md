@@ -1,5 +1,7 @@
 # Development Journal
 
+- [2026-12-26 Agents Repository Markers](2026-12-26-agents-repository-markers.md) — `agt` recognises the shared Agents checkout by `plugins/` where it used `skills/`, so Agents can drop its last standalone skills.
+
 - [2026-12-24 Session Environment For VM Launches](2026-12-24-vm-session-environment.md) — `agt vm launch` sets variables in the clone's desktop session, so reopened apps keep them; each launch replaces the last one's.
 
 - [2026-12-18 VM Base Image Checks And Tart Home](2026-12-18-vm-base-image-and-home.md) — `agt vm` warns when the base image is behind the host, refuses a running base, uses `vm.home` as `TART_HOME`, and allows slow ssh handshakes; `agt`'s own files follow XDG (0012); repository commands work from subdirectories.

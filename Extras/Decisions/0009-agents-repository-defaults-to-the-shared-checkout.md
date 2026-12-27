@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-08
+- Revised: 2026-12-27
 
 ## Context
 
@@ -9,7 +10,7 @@
 
 ## Decision
 
-Maintenance commands use `AGENTS_REPO_ROOT` when it is set and non-empty. Otherwise they use `~/.local/share/agents`, which must contain `skills/`, `runtimes/` and `COMMON.md`. They do not search the working directory or its ancestors.
+Maintenance commands use `AGENTS_REPO_ROOT` when it is set and non-empty. Otherwise they use `~/.local/share/agents`, which must contain `plugins/`, `runtimes/` and `COMMON.md`. They do not search the working directory or its ancestors.
 
 ## Alternatives
 
