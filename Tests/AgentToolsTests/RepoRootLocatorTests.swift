@@ -60,6 +60,7 @@ struct RepoRootLocatorTests {
     }
 
     #expect(error.description.contains(expectedRoot))
+    #expect(error.description.contains("Expected plugins/, runtimes/, and COMMON.md."))
     #expect(error.description.contains("AGENTS_REPO_ROOT"))
   }
 }

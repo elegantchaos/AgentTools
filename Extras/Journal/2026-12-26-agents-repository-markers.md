@@ -9,6 +9,7 @@ Agents is moving its last three standalone skills, JavaScript, Python and Ruby, 
 ## What Was Checked
 
 - The default-checkout tests failed with the old marker and pass with the new one.
+- The error for a missing or incomplete checkout names all three markers. [The review of PR 35](../Reviews/PR35%20Review%202026-12-27.md) found that no test covered this, and one now does.
 - With no `skills/` folder and no `.gitmodules`, `agt skills sync --all`, `link`, `status` and `audit --all` find no skills and succeed. This was tried on a clone named by `AGENTS_REPO_ROOT`.
 
 ## Left Alone
