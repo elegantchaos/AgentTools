@@ -152,7 +152,7 @@ Like `agt calendar`, the commands that need a permission run a second `agt` as i
 
 ### Record a simulator
 
-Run `agt record "Open Shelf" --simulator <UDID> --seconds 15` in a repository. Pick a booted device with `xcrun simctl list devices booted`. Everything displayed on that simulator can appear in the clip. The default is ten seconds, measured from the first frame. The command asks simctl to finalise the movie, checks playback and prints a unique path under `.build/recordings/`. It leaves the simulator running.
+Run `agt record "Open Shelf" --simulator <UDID> --seconds 15` in a repository. Pick a booted device with `xcrun simctl list devices booted`. Everything displayed on that simulator can appear in the clip. The default is ten seconds, measured from the first frame. The command asks simctl to finalise the movie, checks playback and prints a unique path under `.build/recordings/`. It leaves the simulator running. Stopping the command early stops the recording and discards the clip.
 
 ### VM
 

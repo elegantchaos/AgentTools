@@ -13,13 +13,13 @@ struct RecordCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(commandName: "record", abstract: "Record a named scenario on a booted simulator.")
 
   /// Descriptive file name without a path or extension.
-  @Argument var scenario: String
+  @Argument(help: "Name for the clip, using letters, numbers, spaces, hyphens or underscores.") var scenario: String
 
   /// A UDID avoids accidentally recording a different simulator.
-  @Option var simulator: String
+  @Option(help: "UDID of a booted simulator, as listed by `xcrun simctl list devices booted`.") var simulator: String
 
   /// Recording time after simctl reports the first frame.
-  @Option var seconds = 10
+  @Option(help: "Recording time in seconds, up to 3600, measured from the first frame.") var seconds = 10
 
   /// Refuse path components and ambiguous device selectors.
   func validate() throws {
@@ -30,15 +30,21 @@ struct RecordCommand: AsyncParsableCommand {
     }
   }
 
-  /// Write into a unique directory so a repeat never overwrites an earlier take.
+  /// Stop the recorder when the command is told to stop, because it would otherwise keep recording on its own.
   mutating func run() async throws {
+    let command = self
+    try await TerminationSignals.cancelling { try await command.record() }
+  }
+
+  /// Write into a unique directory so a repeat never overwrites an earlier take.
+  private func record() async throws {
     let root = URL(fileURLWithPath: try GitQuery.currentWorkingTreeRoot())
     let directory = root.appending(path: ".build/recordings/\(UUID().uuidString)")
     let movie = directory.appending(path: "\(scenario).mov")
     let files = FileManager.default
     try files.createDirectory(at: directory, withIntermediateDirectories: true)
     do {
-      try await capture(to: movie)
+      try await capture(to: movie, with: ["/usr/bin/xcrun", "simctl", "io", simulator, "recordVideo", "--codec=h264", movie.path])
       let asset = AVURLAsset(url: movie)
       guard try await asset.load(.isPlayable), try await asset.load(.duration).seconds > 0,
         try await !asset.loadTracks(withMediaType: .video).isEmpty
@@ -50,11 +56,13 @@ struct RecordCommand: AsyncParsableCommand {
     }
   }
 
-  /// Send the recorder SIGINT so it drains pending frames and closes the container before inspection.
-  private func capture(to movie: URL) async throws {
+  /// Runs `recorder`, an executable path and its arguments, for the chosen time.
+  ///
+  /// Send it SIGINT so it drains pending frames and closes the container before inspection.
+  func capture(to movie: URL, with recorder: [String]) async throws {
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-    process.arguments = ["simctl", "io", simulator, "recordVideo", "--codec=h264", movie.path]
+    process.executableURL = URL(fileURLWithPath: recorder[0])
+    process.arguments = Array(recorder.dropFirst())
     let log = movie.deletingLastPathComponent().appending(path: "simctl.log")
     try Data().write(to: log)
     let handle = try FileHandle(forWritingTo: log)

@@ -25,4 +25,29 @@ struct RecordCommandTests {
     if arguments.count > 3 { command.seconds = 0 }
     #expect(throws: ValidationError.self) { try command.validate() }
   }
+
+  /// A signal stops the recorder and waits for it to finish before the command exits.
+  ///
+  /// The stand-in recorder signals the command once it has started, and gives up after a few seconds so a failure leaves nothing running.
+  /// Serialised because signal handlers belong to the whole process.
+  @Test(.serialized, arguments: TerminationSignals.handled)
+  func signalStopsRecorder(_ number: Int32) async throws {
+    let files = FileManager.default
+    let directory = files.temporaryDirectory.appending(path: "agt-record-\(UUID().uuidString)")
+    try files.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: directory) }
+    let command = try RecordCommand.parse(["Sample", "--simulator", UUID().uuidString])
+    let script = """
+      trap 'sleep 0.2; touch "$0/stopped"; exit 0' INT
+      echo "Recording started" >&2
+      kill -\(number) $PPID
+      for _ in $(seq 100); do sleep 0.05; done
+      """
+    await #expect(throws: ExitCode(128 + number)) {
+      try await TerminationSignals.cancelling {
+        try await command.capture(to: directory.appending(path: "Sample.mov"), with: ["/bin/sh", "-c", script, directory.path])
+      }
+    }
+    #expect(files.fileExists(atPath: directory.appending(path: "stopped").path))
+  }
 }
