@@ -21,6 +21,7 @@ public struct AgentToolsCommand: AsyncParsableCommand {
       FormatCommand.self,
       LinksCommand.self,
       PrepareCommand.self,
+      RecordCommand.self,
       RefreshCommand.self,
       Rules.self,
       Sandbox.self,

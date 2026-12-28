@@ -150,6 +150,10 @@ Coordinates are screen points from the top left of the main display. Element fra
 
 Like `agt calendar`, the commands that need a permission run a second `agt` as its own responsible process, so macOS asks for the permission for `agt` itself, not for the terminal or ssh session that started it. Granting `agt` therefore gives nothing to other commands run over ssh. In System Settings > Privacy & Security, add the `agt` executable under Device Control and Data Access (called Accessibility before macOS 27) for `tree`, `press` and input events, and under Screen & System Audio Recording for `screenshot`. A command that lacks a permission fails before doing anything and names the executable to allow. The grant is tied to that build's code signature, so a rebuilt `agt` needs granting again, while copying the same build over itself keeps it. `launch` and `quit` need no permission. `quit` waits up to ten seconds for the application to exit; a save sheet or other dialog keeps it open, and `--force` kills it.
 
+### Record a simulator
+
+Run `agt record "Open Shelf" --simulator <UDID> --seconds 15` in a repository. Pick a booted device with `xcrun simctl list devices booted`. Everything displayed on that simulator can appear in the clip. The default is ten seconds, measured from the first frame. The command asks simctl to finalise the movie, checks playback and prints a unique path under `.build/recordings/`. It leaves the simulator running.
+
 ### VM
 
 Run a macOS app in a throwaway [tart](https://tart.run) clone and drive it from the host with `agt ui`, without touching the Mac you are using. The clone is made from a base image that auto-logs in a test user, has Remote Login on, and has an `agt` granted Device Control and Data Access and Screen Recording, as described under UI. Clones copy the base image's disk, so they inherit those grants.
