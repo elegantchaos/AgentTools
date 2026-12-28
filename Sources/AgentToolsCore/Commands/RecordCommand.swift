@@ -68,8 +68,13 @@ struct RecordCommand: AsyncParsableCommand {
     let handle = try FileHandle(forWritingTo: log)
     defer { try? handle.close() }
     process.standardError = handle
+    let (exit, exited) = AsyncStream.makeStream(of: Never.self)
+    process.terminationHandler = { _ in exited.finish() }
     try Task.checkCancellation()
     try process.run()
+    // The wait must outlast cancellation, so it has its own task. `waitUntilExit` can hang here after the recorder has exited,
+    // because this function may have moved to another thread since it started the process.
+    let finished = Task { for await _ in exit {} }
     do {
       let deadline = ContinuousClock.now + .seconds(30)
       while true {
@@ -87,11 +92,11 @@ struct RecordCommand: AsyncParsableCommand {
       }
     } catch {
       if process.isRunning { process.interrupt() }
-      process.waitUntilExit()
+      await finished.value
       throw error
     }
     if process.isRunning { process.interrupt() }
-    process.waitUntilExit()
+    await finished.value
     guard process.terminationStatus == 0 else { throw ToolError(try String(contentsOf: log, encoding: .utf8)) }
     try FileManager.default.removeItem(at: log)
   }
