@@ -11,7 +11,7 @@ import Foundation
 /// the copies bundled with the desktop apps: the Claude app keeps one per version, of which the newest is used, and
 /// the ChatGPT app bundles Codex's.
 struct RuntimeCommandLocator {
-  /// Environment whose `PATH` is searched first.
+  /// The environment the runtimes run in, whose `PATH` is searched first.
   let environment: [String: String]
 
   /// The user's home directory.

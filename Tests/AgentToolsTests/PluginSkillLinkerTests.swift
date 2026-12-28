@@ -61,6 +61,22 @@ struct PluginSkillLinkerTests {
     }
   }
 
+  /// A link made from another checkout of the repository is ours too, so it goes once its skill is not in this one.
+  @Test func removesRetiredLinksFromAnotherCheckout() throws {
+    try withFixture { fixture in
+      let branch = Fixture(repoRoot: fixture.repoRoot.deletingLastPathComponent().appending(path: "branch"), destination: fixture.destination)
+      try fixture.addSkill("language", to: "swift")
+      try branch.addSkill("language", to: "swift")
+      try branch.addSkill("unmerged", to: "swift")
+      _ = try branch.link(plugins: ["swift"])
+
+      let outcome = try fixture.link(plugins: ["swift"])
+
+      #expect(outcome == .init(label: "opencode", linked: ["swift:language"], removed: ["swift:unmerged"], total: 1))
+      #expect(try fixture.names() == ["swift:language"])
+    }
+  }
+
   /// Everything `agt` did not make is left alone: the user's own skills, and links under other names or to other places.
   @Test func keepsWhatItDidNotMake() throws {
     try withFixture { fixture in
@@ -68,9 +84,10 @@ struct PluginSkillLinkerTests {
       try fixture.write("mine", to: fixture.destination.directory.appending(path: "own/SKILL.md"))
       try fixture.addLink("shortcut", to: fixture.skill("git", in: "baseline").path)
       try fixture.addLink("other:skill", to: "/somewhere/else")
+      try fixture.addLink("swift:mine", to: "/somewhere/plugins/swift/skills/other")
 
       #expect(try fixture.link(plugins: ["baseline"]).removed.isEmpty)
-      #expect(try fixture.names() == ["baseline:git", "other:skill", "own", "shortcut"])
+      #expect(try fixture.names() == ["baseline:git", "other:skill", "own", "shortcut", "swift:mine"])
     }
   }
 
@@ -81,7 +98,9 @@ struct PluginSkillLinkerTests {
       let own = fixture.destination.directory.appending(path: "baseline:git/SKILL.md")
       try fixture.write("mine", to: own)
 
-      #expect(throws: ToolError.self) { try fixture.link(plugins: ["baseline"]) }
+      let error = #expect(throws: ToolError.self) { try fixture.link(plugins: ["baseline"]) }
+      let path = fixture.destination.directory.appending(path: "baseline:git").path
+      #expect(error?.description == "Refusing to replace runtime skill path because it is not a symlink: \(path)")
       #expect(try String(contentsOf: own, encoding: .utf8) == "mine")
     }
   }
@@ -91,7 +110,24 @@ struct PluginSkillLinkerTests {
     try withFixture { fixture in
       try fixture.addLink("swift:language", to: fixture.skill("language", in: "swift").path)
 
-      #expect(throws: ToolError.self) { try fixture.link(plugins: ["swift"]) }
+      let error = #expect(throws: ToolError.self) { try fixture.link(plugins: ["swift"]) }
+      let folder = fixture.repoRoot.appending(path: "plugins/swift").path
+      #expect(error?.description == "The marketplace lists the plugin swift, but \(folder) does not exist.")
+      #expect(try fixture.names() == ["swift:language"])
+    }
+  }
+
+  /// A marketplace that does not give a plugin's folder is refused, and no existing link is removed.
+  @Test func pluginWithoutAFolderRemovesNothing() throws {
+    try withFixture { fixture in
+      try fixture.addLink("swift:language", to: fixture.skill("language", in: "swift").path)
+      let marketplace = try JSONDecoder().decode(PluginMarketplace.self, from: Data(#"{"name": "shop", "plugins": [{"name": "swift"}]}"#.utf8))
+
+      let error = #expect(throws: ToolError.self) {
+        try PluginSkillLinker(repoRoot: fixture.repoRoot, destination: fixture.destination).link(marketplace)
+      }
+
+      #expect(error?.description == "The marketplace gives no folder for the plugin swift.")
       #expect(try fixture.names() == ["swift:language"])
     }
   }
@@ -104,6 +140,18 @@ struct PluginSkillLinkerTests {
 
       #expect(try fixture.link(plugins: ["baseline", "hooks"]) == .init(label: "opencode", linked: [], removed: [], total: 0))
     }
+  }
+
+  /// The summary names each link added or removed, then gives the total.
+  @Test func summarisesChanges() {
+    let outcome = PluginSkillLinker.Outcome(label: "opencode", linked: ["swift:testing"], removed: ["swift:gone"], total: 4)
+    #expect(
+      outcome.summary == """
+        opencode: linked swift:testing
+        opencode: removed the link to the retired skill swift:gone
+        opencode: 4 plugin skills linked
+        """
+    )
   }
 
   /// Runs `body` with an empty repository and runtime directory, removed afterwards.
@@ -130,8 +178,8 @@ extension PluginSkillLinkerTests {
     /// Links the skills of a marketplace that lists `plugins`.
     func link(plugins: [String]) throws -> PluginSkillLinker.Outcome {
       let entries = plugins.map { #"{"name": "\#($0)", "source": "./plugins/\#($0)"}"# }.joined(separator: ", ")
-      let marketplace = Data(#"{"name": "shop", "plugins": [\#(entries)]}"#.utf8)
-      return try PluginSkillLinker(repoRoot: repoRoot, destination: destination).link(marketplace: marketplace)
+      let marketplace = try JSONDecoder().decode(PluginMarketplace.self, from: Data(#"{"name": "shop", "plugins": [\#(entries)]}"#.utf8))
+      return try PluginSkillLinker(repoRoot: repoRoot, destination: destination).link(marketplace)
     }
 
     /// Returns the folder of the skill called `name` in `plugin`.

@@ -160,6 +160,25 @@ struct RulesPublicToolTests {
     }
   }
 
+  /// Finds Codex's rules under its home override, or in the user's home when the override is unset or empty.
+  @Test(arguments: [
+    ([String: String](), "home/.codex/rules"),
+    (["CODEX_HOME": ""], "home/.codex/rules"),
+    (["CODEX_HOME": "custom"], "custom/rules"),
+  ])
+  func findsCodexRules(overrides: [String: String], expected: String) throws {
+    try withTemporaryRulesDirectories { repoRoot, _ in
+      let root = repoRoot.deletingLastPathComponent()
+      try write("runtime", to: root.appendingPathComponent(expected).appendingPathComponent("local.rules"))
+      var environment = overrides.mapValues { $0.isEmpty ? $0 : root.appendingPathComponent($0).path }
+      environment["AGENTS_REPO_ROOT"] = repoRoot.path
+
+      let tool = try RulesPublicTool(environment: environment, homeDirectory: root.appendingPathComponent("home"))
+
+      #expect(try tool.inspect().entries.map(\.name) == ["local.rules"])
+    }
+  }
+
   /// Creates isolated shared and runtime rule directories for one test.
   private func withTemporaryRulesDirectories(
     _ body: (URL, URL) throws -> Void

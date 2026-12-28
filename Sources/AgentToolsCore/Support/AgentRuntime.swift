@@ -28,11 +28,11 @@ enum AgentRuntime: String, CaseIterable {
     }
   }
 
-  /// Returns the runtime's home directory, honouring its environment override.
+  /// Returns the runtime's home directory, honouring its environment override unless that is empty.
   ///
   /// OpenCode keeps its configuration in the XDG configuration directory. The others use a folder in the user's home.
   func home(environment: [String: String], homeDirectory: URL) -> URL {
-    if let override = environment[homeVariable] {
+    if let override = environment[homeVariable], !override.isEmpty {
       return URL(fileURLWithPath: override)
     }
     return switch self {

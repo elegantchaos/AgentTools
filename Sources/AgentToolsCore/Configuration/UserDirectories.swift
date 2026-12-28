@@ -9,7 +9,8 @@ import Foundation
 ///
 /// Each kind comes from its XDG variable when that holds an absolute path, and otherwise from the XDG default under
 /// the home directory. Callers append their own file names. Files that belong to other tools, or to a project, do not
-/// go here.
+/// go in these folders. ``configBase(environment:homeDirectory:)`` is the exception to the `agt` folder: it is the
+/// shared base directory itself, for finding where another tool keeps its settings.
 enum UserDirectories {
   /// Settings: `$XDG_CONFIG_HOME/agt`, by default `~/.config/agt`.
   static func config(environment: [String: String], homeDirectory: URL) -> URL {

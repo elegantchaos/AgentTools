@@ -41,6 +41,17 @@ struct SkillsPublicToolTests {
     )
   }
 
+  /// An empty override counts as unset, so no runtime's files land in the working directory.
+  @Test(arguments: [
+    (AgentRuntime.codex, "/home/user/.codex"),
+    (.claude, "/home/user/.claude"),
+    (.opencode, "/home/user/.config/opencode"),
+  ])
+  func emptyHomeOverrideIsIgnored(runtime: AgentRuntime, expected: String) {
+    let home = runtime.home(environment: [runtime.homeVariable: ""], homeDirectory: URL(fileURLWithPath: "/home/user"))
+    #expect(home.path == expected)
+  }
+
   /// OpenCode follows `XDG_CONFIG_HOME` when it names an absolute path, unless its own override is set.
   @Test(arguments: [
     (["XDG_CONFIG_HOME": "/xdg"], "/xdg/opencode"),

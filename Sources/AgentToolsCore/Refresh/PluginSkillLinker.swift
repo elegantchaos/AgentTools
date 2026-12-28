@@ -13,7 +13,7 @@ import Foundation
 /// what keeps the several `language` skills apart.
 ///
 /// The links follow the marketplace: linking again adds new skills, and removes the links to skills it no longer
-/// provides. Only links made here are removed.
+/// provides. Only links made here are removed, including those made from another checkout of the repository.
 struct PluginSkillLinker {
   /// Root of the Agents repository.
   let repoRoot: URL
@@ -23,9 +23,9 @@ struct PluginSkillLinker {
 
   /// Links every skill of the plugins that `marketplace` lists, then removes the links to retired ones.
   ///
-  /// The marketplace is Claude Code's, which gives each plugin's folder relative to the repository.
-  func link(marketplace: Data) throws -> Outcome {
-    let skills = try skills(in: JSONDecoder().decode(Marketplace.self, from: marketplace))
+  /// The marketplace must give each plugin's folder, as Claude Code's does.
+  func link(_ marketplace: PluginMarketplace) throws -> Outcome {
+    let skills = try skills(in: marketplace)
     let linked = try skills.sorted { $0.key < $1.key }.filter { try destination.link($0.key, to: $0.value) }.map(\.key)
     let removed = try removeRetiredLinks(keeping: Set(skills.keys))
     return Outcome(label: destination.label, linked: linked, removed: removed, total: skills.count)
@@ -34,11 +34,14 @@ struct PluginSkillLinker {
   /// Returns the folder of every skill in the marketplace's plugins, by its full name.
   ///
   /// Throws when a plugin's folder is missing, since its links would otherwise be taken for retired ones.
-  private func skills(in marketplace: Marketplace) throws -> [String: URL] {
+  private func skills(in marketplace: PluginMarketplace) throws -> [String: URL] {
     let fileManager = FileManager.default
     var skills: [String: URL] = [:]
     for plugin in marketplace.plugins {
-      let folder = repoRoot.appending(path: plugin.source).standardizedFileURL
+      guard let path = plugin.folder else {
+        throw ToolError("The marketplace gives no folder for the plugin \(plugin.name).")
+      }
+      let folder = repoRoot.appending(path: path).standardizedFileURL
       guard fileManager.fileExists(atPath: folder.path) else {
         throw ToolError("The marketplace lists the plugin \(plugin.name), but \(folder.path) does not exist.")
       }
@@ -55,11 +58,14 @@ struct PluginSkillLinker {
 
   /// Removes the links made here whose names are not in `names`, returning the names removed.
   ///
-  /// A link counts as made here when it has a full name and points into the repository's plugins.
+  /// A link counts as made here when it has a full name, and points either into the repository's plugins or at the
+  /// skill of that name in another checkout.
   private func removeRetiredLinks(keeping names: Set<String>) throws -> [String] {
     let plugins = repoRoot.appending(path: "plugins").standardizedFileURL.path + "/"
     return try destination.removeLinks { name, target in
-      name.contains(":") && target.hasPrefix(plugins) && !names.contains(name)
+      let parts = name.split(separator: ":", maxSplits: 1)
+      guard parts.count == 2, !names.contains(name) else { return false }
+      return target.hasPrefix(plugins) || target.hasSuffix("/plugins/\(parts[0])/skills/\(parts[1])")
     }
   }
 }
@@ -86,20 +92,5 @@ extension PluginSkillLinker {
         + ["\(label): \(total) plugin skills linked"])
         .joined(separator: "\n")
     }
-  }
-
-  /// The parts of Claude Code's marketplace file that linking needs.
-  private struct Marketplace: Decodable {
-    /// The plugins it lists.
-    let plugins: [Plugin]
-  }
-
-  /// A plugin listed in the marketplace file.
-  private struct Plugin: Decodable {
-    /// The plugin's name.
-    let name: String
-
-    /// The plugin's folder, relative to the repository.
-    let source: String
   }
 }

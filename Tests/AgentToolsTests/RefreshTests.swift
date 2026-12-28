@@ -122,10 +122,9 @@ struct RefreshTests {
 
   /// Plans Claude Code's marketplace registration, then an install and update for each plugin.
   @Test func plansClaudePluginInstalls() throws {
-    let marketplace = Data(#"{"name": "shop", "plugins": [{"name": "one"}, {"name": "two"}]}"#.utf8)
-    let commands = try PluginInstallPlan.commands(for: .claude, marketplace: marketplace, repoRoot: "/repo")
+    let marketplace = try decodeMarketplace(#"{"name": "shop", "plugins": [{"name": "one"}, {"name": "two"}]}"#)
     #expect(
-      commands == [
+      PluginInstallPlan.claudeCommands(for: marketplace, repoRoot: URL(fileURLWithPath: "/repo")) == [
         ["plugin", "marketplace", "add", "/repo"],
         ["plugin", "marketplace", "update", "shop"],
         ["plugin", "install", "one@shop"],
@@ -138,22 +137,70 @@ struct RefreshTests {
 
   /// Plans Codex's marketplace registration, then an add for each plugin, which refreshes its cached copy.
   @Test func plansCodexPluginInstalls() throws {
-    let marketplace = Data(#"{"name": "shop", "plugins": [{"name": "one"}]}"#.utf8)
-    let commands = try PluginInstallPlan.commands(for: .codex, marketplace: marketplace, repoRoot: "/repo")
+    let marketplace = try decodeMarketplace(#"{"name": "shop", "plugins": [{"name": "one"}]}"#)
+    let commands = PluginInstallPlan.codexCommands(for: marketplace, repoRoot: URL(fileURLWithPath: "/repo"))
     #expect(commands == [["plugin", "marketplace", "add", "/repo"], ["plugin", "add", "one@shop"]])
   }
 
-  /// Rejects a marketplace file without a name or plugin list.
+  /// Rejects a marketplace file without a name.
   @Test func rejectsMalformedMarketplace() {
-    #expect(throws: (any Error).self) {
-      try PluginInstallPlan.commands(for: .codex, marketplace: Data(#"{"plugins": []}"#.utf8), repoRoot: "/repo")
+    #expect(throws: DecodingError.self) { try decodeMarketplace(#"{"plugins": []}"#) }
+  }
+
+  /// Runs each runtime's own commands for its marketplace file, and links the skills into OpenCode's folder instead.
+  @Test func givesEveryRuntimeThePlugins() throws {
+    try withTemporaryDirectory { root in
+      let repo = root.appending(path: "repo")
+      try write(#"{"name": "claude-shop", "plugins": [{"name": "swift", "source": "./plugins/swift"}]}"#, to: repo.appending(path: ".claude-plugin/marketplace.json"))
+      try write(
+        #"{"name": "codex-shop", "plugins": [{"name": "swift", "source": {"source": "local", "path": "./plugins/swift"}}]}"#,
+        to: repo.appending(path: ".agents/plugins/marketplace.json"))
+      let skill = repo.appending(path: "plugins/swift/skills/language", directoryHint: .notDirectory)
+      try write("---\nname: language\n---\n", to: skill.appending(path: "SKILL.md"))
+      let claude = try makeExecutable(root.appending(path: "bin/claude"))
+      let codex = try makeExecutable(root.appending(path: "bin/codex"))
+      _ = try makeExecutable(root.appending(path: "bin/opencode"))
+      let environment = ["PATH": root.appending(path: "bin").path, "XDG_CONFIG_HOME": root.appending(path: "config").path]
+      let locator = RuntimeCommandLocator(environment: environment, homeDirectory: root, rootDirectory: root)
+
+      var messages: [String] = []
+      try RefreshTool(repoRoot: repo, locator: locator).providePlugins { messages.append($0) }
+
+      #expect(
+        messages == [
+          "refresh: \(codex.path) plugin marketplace add \(repo.path)",
+          "refresh: \(codex.path) plugin add swift@codex-shop",
+          "refresh: \(claude.path) plugin marketplace add \(repo.path)",
+          "refresh: \(claude.path) plugin marketplace update claude-shop",
+          "refresh: \(claude.path) plugin install swift@claude-shop",
+          "refresh: \(claude.path) plugin update swift@claude-shop",
+          "opencode: linked swift:language\nopencode: 1 plugin skills linked",
+        ]
+      )
+      let link = root.appending(path: "config/opencode/skills/swift:language", directoryHint: .notDirectory)
+      #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == skill.path)
     }
   }
 
-  /// Reads each runtime's marketplace file from the repository.
-  @Test func marketplacePaths() {
-    #expect(PluginInstallPlan.marketplacePath(for: .claude) == ".claude-plugin/marketplace.json")
-    #expect(PluginInstallPlan.marketplacePath(for: .codex) == ".agents/plugins/marketplace.json")
+  /// Skips every runtime that is not installed, without reading the repository or creating any folders.
+  @Test func skipsMissingRuntimes() throws {
+    try withTemporaryDirectory { root in
+      let locator = RuntimeCommandLocator(environment: [:], homeDirectory: root, rootDirectory: root)
+
+      var messages: [String] = []
+      try RefreshTool(repoRoot: root, locator: locator).providePlugins { messages.append($0) }
+
+      #expect(
+        messages
+          == ["codex", "claude", "opencode"].map { "\($0): not found on PATH or in the usual install locations; skipping its plugins" }
+      )
+      #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+    }
+  }
+
+  /// Decodes a marketplace file's contents.
+  private func decodeMarketplace(_ contents: String) throws -> PluginMarketplace {
+    try JSONDecoder().decode(PluginMarketplace.self, from: Data(contents.utf8))
   }
 
   /// Builds a child executable that checks its own process group without inspecting other processes.
