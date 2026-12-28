@@ -93,6 +93,11 @@ final class StepRunner {
     print(line)
   }
 
+  /// Only a completed command without warnings may supply reusable evidence.
+  var lastStepPassedCleanly: Bool {
+    steps.last?.status == .pass && steps.last?.warningsPresent == false
+  }
+
   /// Adopts the steps recorded by validation in a paired checkout.
   func copySummary(from runner: StepRunner) {
     steps = runner.steps

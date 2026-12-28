@@ -5,6 +5,9 @@
 
 /// Resolved repository settings shared by preparation and validation, plus validation-only action flags.
 struct ValidationConfig: Codable {
+  /// Whether this committed validation may use prior evidence.
+  var reuse = false
+
   /// Whether to remove previous validation output first.
   var clean: Bool
   /// Whether to validate the complete configured scope.

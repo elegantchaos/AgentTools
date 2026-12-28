@@ -282,6 +282,12 @@ Change-scoped and full validation require a clean checkout, including submodules
 
 The paired worktree is named `root (validation)` for the primary checkout and `name (validation)` for a linked checkout, where `name` is its directory name.
 
+#### Reusing passes
+
+`agt validate --full --reuse` records successful steps without warnings. Repeat with `--reuse` to reuse matching evidence. This also works for committed change-scoped runs. The first run builds and tests normally. A hit prints REUSED with the original commit and UTC date. The plan always lists the underlying work. The default, `--no-reuse`, `--clean` and live targeted checks execute their selected steps.
+
+Each paired checkout keeps the latest clean pass per step under `.build/agt-validation/passes`. Matching requires the same parent commit, baseline, configuration, command, working directory, toolchain, host OS and build environment. The default submodule selection remains `changed`. Reuse supplies evidence only. It does not guarantee products are still on disk. Use a fresh run for tests that depend on mutable services, simulator state or external files.
+
 #### Background validation
 
 ```shell

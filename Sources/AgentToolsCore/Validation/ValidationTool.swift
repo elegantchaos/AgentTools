@@ -22,6 +22,9 @@ final class ValidationTool {
   private var sandbox = EnclosingSandbox(isNested: false)
   /// Discovery results saved between runs, loaded when validation starts.
   private var cache: DiscoveryCache?
+  /// Committed runs consult or invalidate the paired checkout's evidence.
+  private var passes: ValidationPassStore?
+
   /// Set when change-scoped selection found nothing to build or test, so the run is not validation evidence.
   private(set) var foundNothingInScope = false
 
@@ -202,6 +205,14 @@ final class ValidationTool {
     try checkNotSuperseded()
     let settings = try snapshotSettings(request)
     let tool = ValidationTool(config: settings, repoPath: checkout.path, snapshot: request)
+    if !settings.planOnly {
+      let directory = URL(fileURLWithPath: checkout.directory).appending(path: "passes")
+      if settings.reuse || FileManager.default.fileExists(atPath: directory.path) {
+        let context = settings.reuse ? try? ValidationPassStore.context(for: request, process: tool.process) : nil
+        if settings.reuse, context == nil { print("Toolchain identity unavailable. Running without reuse.") }
+        tool.passes = ValidationPassStore(directory: directory, context: context ?? "")
+      }
+    }
     tool.runner.shouldStop = { [unowned self] in !self.ownsBackgroundStatus() }
     print("Validating commit \(request.commit) in \(checkout.path)")
     defer { runner.copySummary(from: tool.runner) }
@@ -237,6 +248,22 @@ final class ValidationTool {
 
   /// Runs one planned step. A step that fails because a newer validation interrupted it throws `Superseded`.
   private func runStep(_ step: PlannedStep, paths: ValidationPaths) throws {
+    if let passes, let snapshot {
+      let date = try passes.perform(step) {
+        try executeStep(step, paths: paths)
+        try checkNotSuperseded()
+        return runner.lastStepPassedCleanly
+      }
+      if let date {
+        runner.record("\(step.summary) from \(snapshot.commit) on \(date.ISO8601Format())", status: .reused)
+      }
+    } else {
+      try executeStep(step, paths: paths)
+    }
+  }
+
+  /// Executes a fresh command and preserves background cancellation semantics.
+  private func executeStep(_ step: PlannedStep, paths: ValidationPaths) throws {
     do {
       try runner.run(
         title: step.title,

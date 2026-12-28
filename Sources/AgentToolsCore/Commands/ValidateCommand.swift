@@ -54,6 +54,10 @@ struct ValidateCommand: AsyncParsableCommand {
   @Option(help: "Run the fast phase for this target instead of the changes: build it and run the test targets that depend on it, or build the Xcode scheme of this name when no package defines it.")
   var target: String?
 
+  /// Reuse applies only to committed inputs.
+  @Flag(inversion: .prefixedNo, help: "Reuse matching recorded passes for committed steps. Disabled by default. --clean forces execution.")
+  var reuse = false
+
   /// Whether to clear previous validation output.
   @Flag(name: [.customShort("c"), .long], help: "Remove validation's build products and logs in .build/agt before running checks.")
   var clean = false
@@ -105,6 +109,7 @@ struct ValidateCommand: AsyncParsableCommand {
       file: file, outputMode: output.mode, planOnly: plan,
       platforms: platforms, testPlatforms: testPlatforms, testSubmodules: testSubmodules
     )
+    resolved.reuse = reuse && !clean && target == nil
     resolved.clean = clean
     resolved.full = full
     resolved.background = background
