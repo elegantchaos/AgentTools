@@ -28,7 +28,8 @@ struct RecordCommandTests {
 
   /// A signal stops the recorder and waits for it to finish before the command exits.
   ///
-  /// The stand-in recorder signals the command once it has started, and gives up after a few seconds so a failure leaves nothing running.
+  /// The stand-in recorder signals the command once it has started. It runs until it is interrupted or the test process has gone, for a minute
+  /// at most, because other tests can hold up the interrupt for several seconds.
   /// Serialised because signal handlers belong to the whole process.
   @Test(.serialized, arguments: TerminationSignals.handled)
   func signalStopsRecorder(_ number: Int32) async throws {
@@ -41,7 +42,7 @@ struct RecordCommandTests {
       trap 'sleep 0.2; touch "$0/stopped"; exit 0' INT
       echo "Recording started" >&2
       kill -\(number) $PPID
-      for _ in $(seq 100); do sleep 0.05; done
+      for _ in $(seq 1200); do kill -0 $PPID 2>/dev/null || exit 1; sleep 0.05; done
       """
     await #expect(throws: ExitCode(128 + number)) {
       try await TerminationSignals.cancelling {
