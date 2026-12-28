@@ -48,7 +48,7 @@ struct ClaudeCommand: ParsableCommand {
     let userHome =
       locator.environment["HOME"]
       .flatMap { $0.hasPrefix("/") ? URL(filePath: $0, directoryHint: .isDirectory) : nil } ?? locator.homeDirectory
-    let home = try Self.prepareProfile(in: userHome)
+    let home = try Self.prepareProfile(in: userHome, environment: locator.environment)
     let arguments = try launchArguments(catalog: fetchCatalog(), profile: home)
 
     let code = try runInTerminal(executable.path, arguments: arguments, environment: launchEnvironment(locator.environment, home: home))
@@ -56,8 +56,8 @@ struct ClaudeCommand: ParsableCommand {
   }
 
   /// Opens the local profile's private home, preserving the existing Claude state on later launches.
-  static func prepareProfile(in userHome: URL) throws -> URL {
-    let profile = userHome.appending(path: "Library/Application Support/AgentTools/ClaudeOllama", directoryHint: .isDirectory)
+  static func prepareProfile(in userHome: URL, environment: [String: String]) throws -> URL {
+    let profile = UserDirectories.data(environment: environment, homeDirectory: userHome).appending(path: "ClaudeOllama", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     return profile
   }

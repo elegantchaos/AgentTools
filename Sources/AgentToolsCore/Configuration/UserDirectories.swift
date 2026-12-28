@@ -16,6 +16,11 @@ enum UserDirectories {
     directory(environment["XDG_CONFIG_HOME"], default: homeDirectory.appending(path: ".config", directoryHint: .isDirectory))
   }
 
+  /// Persistent data under $XDG_DATA_HOME/agt or ~/.local/share/agt.
+  static func data(environment: [String: String], homeDirectory: URL) -> URL {
+    directory(environment["XDG_DATA_HOME"], default: homeDirectory.appending(path: ".local/share", directoryHint: .isDirectory))
+  }
+
   /// State that outlives one command, such as logs: `$XDG_STATE_HOME/agt`, by default `~/.local/state/agt`.
   static func state(environment: [String: String], homeDirectory: URL) -> URL {
     directory(environment["XDG_STATE_HOME"], default: homeDirectory.appending(path: ".local/state", directoryHint: .isDirectory))

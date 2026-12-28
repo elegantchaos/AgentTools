@@ -1,5 +1,7 @@
 # Development Journal
 
+- [2026-12-28 Keep the Local Claude Profile in XDG Data](2026-12-28-claude-xdg.md) — Store the isolated Claude profile under the XDG data directory.
+
 - [2026-12-26 Agents Repository Markers](2026-12-26-agents-repository-markers.md) — `agt` recognises the shared Agents checkout by `plugins/` where it used `skills/`, so Agents can drop its last standalone skills.
 
 - [2026-12-24 Session Environment For VM Launches](2026-12-24-vm-session-environment.md) — `agt vm launch` sets variables in the clone's desktop session, so reopened apps keep them; each launch replaces the last one's.
