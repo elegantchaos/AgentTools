@@ -40,13 +40,13 @@ Sessions use a short system prompt and have no tools. The launcher runs in your 
 
 ### Refresh
 
-Bring this machine's Claude Code and Codex up to date with the Agents repository:
+Bring this machine's Claude Code, Codex and OpenCode up to date with the Agents repository:
 
 ```shell
 agt refresh
 ```
 
-It runs `agt skills sync --all`, `agt skills link` and `agt sandbox configure`, then installs or refreshes every plugin in the repository's marketplace files (`.claude-plugin/marketplace.json` for Claude Code and `.agents/plugins/marketplace.json` for Codex). Each runtime's command is found on `PATH`, or else in its usual install locations, including the copies bundled with the Claude and ChatGPT apps; a runtime that is not installed is skipped. Plugin commands are printed before launch and run with `/dev/null` as input. They share `agt`'s process group so terminal output and cleanup can complete and Ctrl-C reaches the children. Every step is safe to repeat. It does not update `agt` itself; `mint install elegantchaos/AgentTools` does.
+It runs `agt skills sync --all`, `agt skills link` and `agt sandbox configure`, then installs or refreshes every plugin in the repository's marketplace files (`.claude-plugin/marketplace.json` for Claude Code and `.agents/plugins/marketplace.json` for Codex). OpenCode cannot install the plugins, so each of their skills is linked into `~/.config/opencode/skills` under its full name, such as `swift:language`. Links to skills that the plugins no longer provide are removed, including any made from another checkout of the repository; your own skills and links there are left alone. Each runtime's command is found on `PATH`, or else in its usual install locations, including the copies bundled with the Claude and ChatGPT apps; a runtime that is not installed is skipped. Plugin commands are printed before launch and run with `/dev/null` as input. They share `agt`'s process group so terminal output and cleanup can complete and Ctrl-C reaches the children. Every step is safe to repeat. It does not update `agt` itself; `mint install elegantchaos/AgentTools` does.
 
 ### Rules
 
@@ -70,7 +70,7 @@ Initialize or update all public skill submodules to their recorded revisions:
 agt skills sync --all
 ```
 
-Rebuild runtime skill links in `~/.codex/skills` and `~/.claude/skills` (or under `CODEX_HOME` and `CLAUDE_CONFIG_DIR` when set). Existing links are replaced; any other file or directory with a skill's name is left in place and reported as an error:
+Rebuild runtime skill links in `~/.codex/skills`, `~/.claude/skills` and `~/.config/opencode/skills` (or under `CODEX_HOME`, `CLAUDE_CONFIG_DIR` and `OPENCODE_CONFIG_DIR` when set). OpenCode's folder follows `XDG_CONFIG_HOME` too. Existing links are replaced; any other file or directory with a skill's name is left in place and reported as an error:
 
 ```shell
 agt skills link

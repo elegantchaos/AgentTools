@@ -81,37 +81,6 @@ final class SkillsPublicTool {
     try runProcess("/usr/bin/env", arguments: ["git"] + arguments, currentDirectory: directory)
   }
 
-  /// Creates a directory and all missing parent directories.
-  private func makeDirectory(_ url: URL) throws {
-    try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
-  }
-
-  /// Returns true when a path exists, including broken symlinks.
-  private func pathExistsIncludingBrokenSymlink(_ url: URL) -> Bool {
-    var info = stat()
-    return lstat(url.path, &info) == 0
-  }
-
-  /// Returns true when a path is a symbolic link.
-  private func isSymlink(_ url: URL) -> Bool {
-    var info = stat()
-    guard lstat(url.path, &info) == 0 else { return false }
-    return (info.st_mode & S_IFMT) == S_IFLNK
-  }
-
-  /// Replaces an existing symbolic link, refusing to remove any other kind of path.
-  private func replaceSymlink(at destination: URL, with target: URL) throws {
-    if pathExistsIncludingBrokenSymlink(destination) {
-      guard isSymlink(destination) else {
-        throw ToolError(
-          "Refusing to replace runtime skill path because it is not a symlink: \(destination.path)"
-        )
-      }
-      try fileManager.removeItem(at: destination)
-    }
-    try fileManager.createSymbolicLink(at: destination, withDestinationURL: target)
-  }
-
   /// Returns true when the path appears to be a git checkout.
   private func isGitCheckout(_ url: URL) -> Bool {
     fileManager.fileExists(atPath: url.appendingPathComponent(".git").path)
@@ -464,12 +433,8 @@ final class SkillsPublicTool {
     }
 
     for destination in linkDestinations {
-      try makeDirectory(destination.directory)
       for target in targets {
-        try replaceSymlink(
-          at: destination.directory.appendingPathComponent(target.name),
-          with: target.directory
-        )
+        try destination.link(target.name, to: target.directory)
         print("\(destination.label) \(target.name): \(target.directory.path)")
       }
     }

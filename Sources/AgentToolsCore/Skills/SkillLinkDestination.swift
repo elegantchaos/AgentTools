@@ -13,13 +13,18 @@ struct SkillLinkDestination: Equatable {
   /// Directory that holds one symlink per skill.
   let directory: URL
 
-  /// Returns the Codex and Claude Code skill directories, honouring their home overrides.
+  /// Returns every runtime's skill directory, honouring their home overrides.
   static func defaults(environment: [String: String], homeDirectory: URL) -> [SkillLinkDestination] {
-    AgentRuntime.allCases.map { runtime in
-      SkillLinkDestination(
-        label: runtime.rawValue,
-        directory: runtime.home(environment: environment, homeDirectory: homeDirectory).appendingPathComponent("skills")
-      )
-    }
+    AgentRuntime.allCases.map { SkillLinkDestination(runtime: $0, environment: environment, homeDirectory: homeDirectory) }
+  }
+}
+
+extension SkillLinkDestination {
+  /// Creates the destination for a runtime's skill directory, honouring its home override.
+  init(runtime: AgentRuntime, environment: [String: String], homeDirectory: URL) {
+    self.init(
+      label: runtime.rawValue,
+      directory: runtime.home(environment: environment, homeDirectory: homeDirectory).appendingPathComponent("skills")
+    )
   }
 }

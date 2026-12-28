@@ -10,7 +10,7 @@ struct SkillsLinkCommand: ParsableCommand {
   /// Command metadata.
   static let configuration = CommandConfiguration(
     commandName: "link",
-    abstract: "Link discovered skills into the Codex and Claude Code skill directories."
+    abstract: "Link discovered skills into the Codex, Claude Code and OpenCode skill directories."
   )
 
   /// Executes the link command.

@@ -8,14 +8,15 @@ import Foundation
 
 /// Brings this machine's agent runtimes up to date with the shared Agents repository.
 ///
-/// It syncs and links the public skills, configures both runtimes' sandboxes with ``SandboxConfigurator``, then
-/// installs or refreshes every marketplace plugin in each runtime whose command ``RuntimeCommandLocator`` finds.
-/// Every step is idempotent.
+/// It syncs and links the public skills, and configures Claude Code's and Codex's sandboxes with
+/// ``SandboxConfigurator``. Then, in each runtime whose command ``RuntimeCommandLocator`` finds, it installs or
+/// refreshes every marketplace plugin, or for OpenCode links the plugins' skills with ``PluginSkillLinker``. Every step
+/// is idempotent.
 struct RefreshTool {
   /// Root of the Agents repository.
   let repoRoot: URL
 
-  /// Finds each runtime's command.
+  /// Finds each runtime's command, and holds the environment and home directory that place its files.
   let locator: RuntimeCommandLocator
 
   /// Creates the tool for `AGENTS_REPO_ROOT`, or the shared checkout at `~/.local/share/agents`.
@@ -33,10 +34,7 @@ struct RefreshTool {
   func run() throws {
     let skills = SkillsPublicTool(
       repoRoot: repoRoot,
-      linkDestinations: SkillLinkDestination.defaults(
-        environment: ProcessInfo.processInfo.environment,
-        homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-      )
+      linkDestinations: SkillLinkDestination.defaults(environment: locator.environment, homeDirectory: locator.homeDirectory)
     )
     try skills.runSync(selection: .all)
     try skills.runLink()
@@ -45,21 +43,35 @@ struct RefreshTool {
       print(entry.summary)
     }
 
-    for runtime in [AgentRuntime.claude, .codex] {
-      try installPlugins(in: runtime)
+    try providePlugins()
+  }
+
+  /// Gives every installed runtime the marketplace's plugins, reporting each step and each runtime that is missing.
+  func providePlugins(report: (String) -> Void = { print($0) }) throws {
+    for runtime in AgentRuntime.allCases {
+      if let command = locator.locate(runtime) {
+        try providePlugins(to: runtime, using: command, report: report)
+      } else {
+        report("\(runtime.rawValue): not found on PATH or in the usual install locations; skipping its plugins")
+      }
     }
   }
 
-  /// Installs or refreshes the marketplace's plugins in one runtime, or reports that the runtime is missing.
-  private func installPlugins(in runtime: AgentRuntime) throws {
-    guard let command = locator.locate(runtime) else {
-      print("\(runtime.rawValue): not found on PATH or in the usual install locations; skipping its plugins")
-      return
-    }
-
-    let marketplace = try Data(contentsOf: repoRoot.appendingPathComponent(PluginInstallPlan.marketplacePath(for: runtime)))
-    for arguments in try PluginInstallPlan.commands(for: runtime, marketplace: marketplace, repoRoot: repoRoot.path) {
-      try runPassingThrough(command, arguments)
+  /// Installs or refreshes the plugins with the runtime's own command, or links their skills when it cannot install them.
+  private func providePlugins(to runtime: AgentRuntime, using command: URL, report: (String) -> Void) throws {
+    let marketplace = try PluginMarketplace(for: runtime, repoRoot: repoRoot)
+    switch runtime {
+      case .claude:
+        for arguments in PluginInstallPlan.claudeCommands(for: marketplace, repoRoot: repoRoot) {
+          try runPassingThrough(command, arguments, report: report)
+        }
+      case .codex:
+        for arguments in PluginInstallPlan.codexCommands(for: marketplace, repoRoot: repoRoot) {
+          try runPassingThrough(command, arguments, report: report)
+        }
+      case .opencode:
+        let destination = SkillLinkDestination(runtime: runtime, environment: locator.environment, homeDirectory: locator.homeDirectory)
+        report(try PluginSkillLinker(repoRoot: repoRoot, destination: destination).link(marketplace).summary)
     }
   }
 

@@ -20,14 +20,15 @@ struct SkillsPublicToolTests {
       destinations == [
         .init(label: "codex", directory: URL(fileURLWithPath: "/home/user/.codex/skills")),
         .init(label: "claude", directory: URL(fileURLWithPath: "/home/user/.claude/skills")),
+        .init(label: "opencode", directory: URL(fileURLWithPath: "/home/user/.config/opencode/skills")),
       ]
     )
   }
 
-  /// Honours CODEX_HOME and CLAUDE_CONFIG_DIR overrides.
+  /// Honours each runtime's home override.
   @Test func destinationsHonourRuntimeHomeOverrides() {
     let destinations = SkillLinkDestination.defaults(
-      environment: ["CODEX_HOME": "/custom/codex", "CLAUDE_CONFIG_DIR": "/custom/claude"],
+      environment: ["CODEX_HOME": "/custom/codex", "CLAUDE_CONFIG_DIR": "/custom/claude", "OPENCODE_CONFIG_DIR": "/custom/opencode"],
       homeDirectory: URL(fileURLWithPath: "/home/user")
     )
 
@@ -35,8 +36,41 @@ struct SkillsPublicToolTests {
       destinations == [
         .init(label: "codex", directory: URL(fileURLWithPath: "/custom/codex/skills")),
         .init(label: "claude", directory: URL(fileURLWithPath: "/custom/claude/skills")),
+        .init(label: "opencode", directory: URL(fileURLWithPath: "/custom/opencode/skills")),
       ]
     )
+  }
+
+  /// An empty override counts as unset, so no runtime's files land in the working directory.
+  @Test(arguments: [
+    (AgentRuntime.codex, "/home/user/.codex"),
+    (.claude, "/home/user/.claude"),
+    (.opencode, "/home/user/.config/opencode"),
+  ])
+  func emptyHomeOverrideIsIgnored(runtime: AgentRuntime, expected: String) {
+    let home = runtime.home(environment: [runtime.homeVariable: ""], homeDirectory: URL(fileURLWithPath: "/home/user"))
+    #expect(home.path == expected)
+  }
+
+  /// OpenCode follows `XDG_CONFIG_HOME` when it names an absolute path, unless its own override is set.
+  @Test(arguments: [
+    (["XDG_CONFIG_HOME": "/xdg"], "/xdg/opencode"),
+    (["XDG_CONFIG_HOME": "relative"], "/home/user/.config/opencode"),
+    (["XDG_CONFIG_HOME": "/xdg", "OPENCODE_CONFIG_DIR": "/custom"], "/custom"),
+  ])
+  func opencodeFollowsXDG(environment: [String: String], expected: String) {
+    #expect(AgentRuntime.opencode.home(environment: environment, homeDirectory: URL(fileURLWithPath: "/home/user")).path == expected)
+  }
+
+  /// Creates no runtime directories when there are no skills to link.
+  @Test func createsNothingWithoutSkills() throws {
+    try withTemporarySkillsRepository { repoRoot, destinations in
+      try FileManager.default.removeItem(at: repoRoot.appendingPathComponent(".gitmodules"))
+
+      try SkillsPublicTool(repoRoot: repoRoot, linkDestinations: destinations).runLink()
+
+      #expect(destinations.allSatisfy { FileManager.default.fileExists(atPath: $0.directory.path) == false })
+    }
   }
 
   /// Links every discovered skill into every destination.

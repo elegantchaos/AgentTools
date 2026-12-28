@@ -23,18 +23,24 @@ final class RulesPublicTool {
   /// Directory containing the runtime copies consumed by Codex.
   private let runtimeRulesDirectory: URL
 
-  /// Creates the command-line tool using repository and Codex environment settings.
+  /// Creates the command-line tool for the current user and environment.
   convenience init() throws {
+    try self.init(
+      environment: ProcessInfo.processInfo.environment,
+      homeDirectory: FileManager.default.homeDirectoryForCurrentUser
+    )
+  }
+
+  /// Creates a tool for the Agents repository and Codex home that `environment` selects, or their defaults under
+  /// `homeDirectory`.
+  convenience init(environment: [String: String], homeDirectory: URL) throws {
     let fileManager = FileManager.default
     let repoRoot = try RepoRootLocator.locateRepoRoot(
-      environment: ProcessInfo.processInfo.environment,
-      homeDirectory: fileManager.homeDirectoryForCurrentUser,
+      environment: environment,
+      homeDirectory: homeDirectory,
       fileExistsAtPath: fileManager.fileExists(atPath:)
     )
-    let codexHome = URL(
-      fileURLWithPath: ProcessInfo.processInfo.environment["CODEX_HOME"]
-        ?? fileManager.homeDirectoryForCurrentUser.appendingPathComponent(".codex").path
-    )
+    let codexHome = AgentRuntime.codex.home(environment: environment, homeDirectory: homeDirectory)
     self.init(
       repoRoot: repoRoot,
       runtimeRulesDirectory: codexHome.appendingPathComponent("rules"),
