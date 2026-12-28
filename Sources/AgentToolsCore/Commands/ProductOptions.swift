@@ -45,7 +45,9 @@ struct ProductOptions: ParsableArguments {
     if project == nil, let path = ValidationDiscovery.workspace(override: workspace, repoPath: root) { return ["-workspace", path] }
     if workspace == nil, let path = ValidationDiscovery.project(override: project, repoPath: root) { return ["-project", path] }
     if workspace != nil || project != nil { throw ToolError("Cannot find the requested Xcode workspace or project.") }
-    return []
+    throw ToolError(
+      "There is no Xcode workspace or project in \(root), and this command builds only their products. Pass --workspace or --project if it is in a subfolder. For a Swift package, use `swift run`, or `agt validate --target <target>` to build and test a target."
+    )
   }
 
   /// Uses the same settings for the build and product lookup, then launches only a successful build.
@@ -61,16 +63,25 @@ struct ProductOptions: ParsableArguments {
     let paths = try ValidationPaths.prepare(repoPath: root, clean: false)
     let runner = StepRunner(repoPath: root, outputMode: .filtered)
     let sandbox = try EnclosingSandbox.detect(using: runner.process)
-    var command = ["xcodebuild"] + container + ["-scheme", selected, "-configuration", configuration, "-destination", destination, "-derivedDataPath", paths.derivedDataPath]
-    command += XcodeDestinations.trustArguments + sandbox.xcodebuildDefaults + sandbox.xcodebuildBuildSettings
-    if destination.hasPrefix("generic/") && destination != ApplePlatform.macOS.buildDestination {
-      command.append("CODE_SIGNING_ALLOWED=NO")
+    /// Returns the command that builds the scheme, signed when the product can run here or in a simulator.
+    func command(quiet: Bool) -> [String] {
+      ValidationPlan.xcodebuildArguments(
+        container: container,
+        scheme: selected,
+        configuration: configuration,
+        destination: destination,
+        action: "build",
+        signed: !destination.hasPrefix("generic/") || destination == ApplePlatform.macOS.buildDestination,
+        paths: paths,
+        sandbox: sandbox,
+        quiet: quiet
+      )
     }
-    let settings = try runner.process.capture(command + ["-showBuildSettings", "-json"])
+    let settings = try runner.process.capture(command(quiet: false) + ["-showBuildSettings", "-json"])
     guard settings.status == 0 else { throw ToolError("Cannot read build settings for \(selected): \(settings.stderr)") }
-    let product = try BuiltProduct(settings: settings.stdout, scheme: selected)
+    let product = try BuiltProduct(settings: settings.stdout, scheme: selected, launching: launchArguments != nil)
     let commands = try launchArguments.map { try product.launchCommands(simulator: simulator, arguments: $0) } ?? []
-    try runner.run(title: "Build \(selected)", summary: "build \(selected)", arguments: command + ["-quiet", "build"], logPath: paths.logPath("build-product"))
+    try runner.run(title: "Build \(selected)", summary: "build \(selected)", arguments: command(quiet: true), logPath: paths.logPath("build-product"))
     guard FileManager.default.fileExists(atPath: product.path) else { throw ToolError("Missing build product at \(product.path).") }
     for arguments in commands {
       let result = try runner.process.capture(arguments)

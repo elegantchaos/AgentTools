@@ -272,12 +272,16 @@ enum ValidationPlan {
 
   /// Returns the `xcodebuild` arguments for one scheme, with its test plan `testPlan` when given, destination, and
   /// action, in validation's build directory unless `derivedDataPath` names another.
+  ///
+  /// The scheme chooses the build configuration unless `configuration` names one. Products are unsigned unless `signed`.
   static func xcodebuildArguments(
     container: [String],
     scheme: String,
     testPlan: String? = nil,
+    configuration: String? = nil,
     destination: String,
     action: String,
+    signed: Bool = false,
     derivedDataPath: String? = nil,
     paths: ValidationPaths,
     sandbox: EnclosingSandbox,
@@ -288,13 +292,18 @@ enum ValidationPlan {
     if let testPlan {
       arguments += ["-testPlan", testPlan]
     }
+    if let configuration {
+      arguments += ["-configuration", configuration]
+    }
     arguments += ["-destination", destination, "-derivedDataPath", derivedDataPath ?? paths.derivedDataPath]
     arguments += XcodeDestinations.trustArguments
     arguments += sandbox.xcodebuildDefaults
     if quiet {
       arguments.append("-quiet")
     }
-    arguments.append("CODE_SIGNING_ALLOWED=NO")
+    if !signed {
+      arguments.append("CODE_SIGNING_ALLOWED=NO")
+    }
     arguments += sandbox.xcodebuildBuildSettings
     arguments.append(action)
     return arguments

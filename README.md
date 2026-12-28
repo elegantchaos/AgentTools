@@ -226,7 +226,7 @@ Broken links in other documents are never rewritten. They are reported for a per
 
 `agt run --scheme Example -- -Feature enabled` builds and opens a new macOS app instance. Add `--simulator <UDID>` before `--` to build for a particular booted iOS simulator, install and launch there. An install can replace an existing app with the same identifier. Use `xcrun simctl list devices booted` to find the UDID.
 
-Both commands share the checkout lock and DerivedData with targeted validation. Neither produces validation evidence. Launching requires Launch Services or CoreSimulator access under the caller's permissions.
+Both commands need an Xcode workspace or project; use `swift run` for a Swift package. They share the checkout lock and DerivedData with targeted validation. Neither produces validation evidence. Launching requires Launch Services or CoreSimulator access under the caller's permissions.
 
 ### Format and Validate
 
