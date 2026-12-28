@@ -1,14 +1,14 @@
 # AgentTools Roadmap
 
-Roadmap for Sam's curation. Last reconciled: **26 December 2026**.
+Roadmap for Sam's curation. Last reconciled: **28 December 2026**.
 
 This overview tracks current priorities, follow-up work and return points for `agt`. Shared guidance that uses `agt` is tracked in the [Agents roadmap](https://github.com/elegantchaos/Agents/blob/main/ROADMAP.md).
 
 ## You Are Here
 
-**Current focus: validation reliability before recorded-pass reuse.**
+**Current focus: road testing 4.9.** It brings more reliable validation, recorded-pass reuse, build and run commands, paired worktree preparation, workflow linting, the Claude profile move, VM traces and simulator recordings.
 
-Next, add build and run commands, prepare and retire paired worktrees, and integrate workflow linting. Measure remaining storage costs before relocating builds. Follow up with the Claude profile move, VM traces and simulator recordings.
+Next, fix what road testing finds, then retire paired worktrees. Measure remaining storage costs before relocating builds.
 
 ## Current And Parked Work
 
@@ -19,6 +19,7 @@ Next, add build and run commands, prepare and retire paired worktrees, and integ
 | Retire paired worktrees | A paired validation worktree is removed or pruned when its development worktree goes away. | Open question in the [Validation Design](Extras/Documentation/Validation%20Design.md). |
 | Submodule test selection | Check the original Bookish case against the scheme-only exception. | A Git fixture covers committed upgrades and test-action changes. |
 | Retire the separate `actionlint` step | A released AgentTools lints GitHub Actions workflows in `agt format`, and the [Git skill](https://github.com/elegantchaos/Agents/blob/main/plugins/baseline/skills/git/SKILL.md) no longer tells agents to run `actionlint` themselves. | Follow-up to PR #40, once it is released. |
+| Reuse in the validation skill | The `swift:validation` skill in Agents says when to use `agt validate --reuse`. | Follow-up to PR #37, once it is released. |
 | VM builds through `agt build` | `agt vm start --build` builds the app that `agt build` would. It currently uses `agt validate --target`, which prefers a package target of the same name and can leave the app unbuilt. | Candidate, from the PR #34 review. |
 | Build output off the internal drive | Per-project build output (`.build/agt` and the paired validation worktrees) can live on another volume, and `agt`'s data, state and cache folders can be overridden as 0012 allows. | Candidate, from PR #31. Measure what fills the drive first; per-project builds are the likely bulk. |
 

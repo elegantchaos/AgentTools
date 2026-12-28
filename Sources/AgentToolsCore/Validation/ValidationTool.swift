@@ -22,8 +22,10 @@ final class ValidationTool {
   private var sandbox = EnclosingSandbox(isNested: false)
   /// Discovery results saved between runs, loaded when validation starts.
   private var cache: DiscoveryCache?
-  /// Committed runs consult or invalidate the paired checkout's evidence.
+  /// The paired checkout's saved passes, set for committed runs.
   private var passes: ValidationPassStore?
+  /// Reasons already given for not reusing a saved pass, so that steps sharing one do not repeat it.
+  private var reportedMismatches: Set<String> = []
 
   /// Set when change-scoped selection found nothing to build or test, so the run is not validation evidence.
   private(set) var foundNothingInScope = false
@@ -206,12 +208,9 @@ final class ValidationTool {
     let settings = try snapshotSettings(request)
     let tool = ValidationTool(config: settings, repoPath: checkout.path, snapshot: request)
     if !settings.planOnly {
-      let directory = URL(fileURLWithPath: checkout.directory).appending(path: "passes")
-      if settings.reuse || FileManager.default.fileExists(atPath: directory.path) {
-        let context = settings.reuse ? try? ValidationPassStore.context(for: request, process: tool.process) : nil
-        if settings.reuse, context == nil { print("Toolchain identity unavailable. Running without reuse.") }
-        tool.passes = ValidationPassStore(directory: directory, context: context ?? "")
-      }
+      let inputs = try? ValidationPassStore.inputs(for: request, process: tool.process)
+      if settings.reuse, inputs == nil { print("Toolchain identity unavailable. Running without reuse.") }
+      tool.passes = ValidationPassStore(directory: URL(fileURLWithPath: checkout.directory).appending(path: "passes"), inputs: inputs, reuses: settings.reuse)
     }
     tool.runner.shouldStop = { [unowned self] in !self.ownsBackgroundStatus() }
     print("Validating commit \(request.commit) in \(checkout.path)")
@@ -249,6 +248,9 @@ final class ValidationTool {
   /// Runs one planned step. A step that fails because a newer validation interrupted it throws `Superseded`.
   private func runStep(_ step: PlannedStep, paths: ValidationPaths) throws {
     if let passes, let snapshot {
+      if let reason = try passes.mismatch(for: step), reportedMismatches.insert(reason).inserted {
+        print("Saved pass not reused. Changed since then: \(reason).")
+      }
       let date = try passes.perform(step) {
         try executeStep(step, paths: paths)
         try checkNotSuperseded()
@@ -395,7 +397,8 @@ final class ValidationTool {
       disableSwiftPMSandbox: config.swiftPMDisableSandbox || sandbox.isNested,
       quiet: config.outputMode != .raw
     )
-    var pendingSimulators = config.planOnly ? [:] : startTestSimulators(project: discovered, steps: steps)
+    let stepsToRun = try steps.filter { try passes?.reusableDate(for: $0) == nil }
+    var pendingSimulators = config.planOnly ? [:] : startTestSimulators(project: discovered, steps: stepsToRun)
     for step in steps {
       try checkNotSuperseded()
       if step.skipped {
