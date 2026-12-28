@@ -220,6 +220,14 @@ The commit is the first one on the current branch where the document carried the
 
 Broken links in other documents are never rewritten. They are reported for a person to point at the target's current home. `--dry-run` prints each link, the commit and path it resolves to, and how, without changing files. History repair needs full history and stops in a shallow clone; run `git fetch --unshallow` first.
 
+### Build and Run
+
+`agt build --scheme Example --workspace Extras/Example/Example.xcworkspace` builds the live checkout for macOS and prints the product path on the last line. The default configuration is Debug. Use `--configuration Release` or `--platform iOS` for another configuration or a generic unsigned device build. Select a project with `--project` instead of a workspace. Without an explicit scheme, a single configured validation scheme or the repository name supplies the default.
+
+`agt run --scheme Example -- -Feature enabled` builds and opens a new macOS app instance. Add `--simulator <UDID>` before `--` to build for a particular booted iOS simulator, install and launch there. An install can replace an existing app with the same identifier. Use `xcrun simctl list devices booted` to find the UDID.
+
+Both commands need an Xcode workspace or project; use `swift run` for a Swift package. They share the checkout lock and DerivedData with targeted validation. Neither produces validation evidence. Launching requires Launch Services or CoreSimulator access under the caller's permissions.
+
 ### Format and Validate
 
 To prepare a worktree created by an agent runtime or another tool, run `agt worktree path <name>` from an existing checkout to get the desired absolute path. Create the checkout at that path if the runtime accepts it, leaving submodules uninitialised. Then run `agt worktree prepare <name> <actual-path>` from a checkout of the same repository. It moves the checkout if necessary, initialises submodules recursively, and prepares dependencies. The last output line is the final absolute path. Use it for subsequent work and session attachment. If preparation fails after the move, retry with the retained path in the error.
