@@ -23,6 +23,6 @@ struct VMCommand: AsyncParsableCommand {
       (~/.tart/ssh/known_hosts), guestAgt (/usr/local/bin/agt), scheme (the first validate.schemes) and share \
       (.build/agt/DerivedData/Build/Products/Debug, where agt validate builds). ssh never reads ~/.ssh.
       """,
-    subcommands: [VMStartCommand.self, VMLaunchCommand.self, VMUICommand.self, VMCheckCommand.self, VMStopCommand.self, VMListCommand.self]
+    subcommands: [VMStartCommand.self, VMLaunchCommand.self, VMUICommand.self, VMTraceCommand.self, VMCheckCommand.self, VMStopCommand.self, VMListCommand.self]
   )
 }

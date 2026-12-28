@@ -158,6 +158,7 @@ Run a macOS app in a throwaway [tart](https://tart.run) clone and drive it from 
 agt vm start --build
 agt vm launch --env TEST_MUTATION_STORE=local Leaves.app -- -FeatureMode development
 agt vm ui tree --app com.elegantchaos.Bookish --depth 8
+agt vm trace --attach Bookish --template "Time Profiler" --seconds 10 bookish.trace
 agt vm ui press "Add Book" --role AXButton
 agt vm ui screenshot shot.png --app com.elegantchaos.Bookish
 agt vm check
