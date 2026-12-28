@@ -131,6 +131,33 @@ struct BackgroundValidationTests {
     #expect(error?.description.contains("local main or origin/main") == true)
   }
 
+  /// Preparation warms a committed package without moving or building the development checkout.
+  @Test func preparesBothCheckouts() async throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let manifest = """
+      // swift-tools-version: 6.2
+      import PackageDescription
+      let package = Package(name: "Example", targets: [.target(name: "Example", path: ".", sources: ["Tracked.swift"])])
+      """
+    try manifest.write(to: root.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
+    _ = try git(["add", "Package.swift"], in: root)
+    _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Package"], in: root)
+    let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
+    try await PrepareCommand.prepare(repoPath: root.path, plan: true)
+    #expect(FileManager.default.fileExists(atPath: paired.path) == false)
+    try await PrepareCommand.prepare(repoPath: root.path)
+    #expect(FileManager.default.fileExists(atPath: paired.path + "/.build/agt/swiftpm/root"))
+    let tree = URL(fileURLWithPath: paired.path)
+    let metadata = try git(["rev-parse", "--absolute-git-dir"], in: tree).trimmingCharacters(in: .newlines)
+    let indexLock = URL(fileURLWithPath: metadata).appending(path: "index.lock")
+    try Data().write(to: indexLock, options: .withoutOverwriting)
+    let pinned = try git(["rev-parse", "HEAD"], in: root).trimmingCharacters(in: .newlines)
+    try paired.materialise(commit: pinned)
+    #expect(FileManager.default.fileExists(atPath: indexLock.path))
+    #expect(try git(["status", "--porcelain"], in: root).isEmpty)
+  }
+
   @Test func pairedCheckoutRefusesACheckoutItDidNotCreate() throws {
     let root = try makeRepo()
     defer { try? FileManager.default.removeItem(at: root) }
