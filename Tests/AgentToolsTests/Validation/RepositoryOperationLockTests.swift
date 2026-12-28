@@ -62,11 +62,11 @@ struct RepositoryOperationLockTests {
       releasedOwner = lock
       defer { withExtendedLifetime(lock) {} }
       #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent(".build/agt/lock").path))
-      #expect(throws: ToolError.self) {
+      #expect(throws: RepositoryOperationLock.Contention.self) {
         _ = try RepositoryOperationLock(repoPath: root.path)
       }
       _ = try ValidationPaths.prepare(repoPath: root.path, clean: true)
-      #expect(throws: ToolError.self) {
+      #expect(throws: RepositoryOperationLock.Contention.self) {
         _ = try RepositoryOperationLock(repoPath: root.path)
       }
     }

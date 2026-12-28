@@ -16,6 +16,8 @@ struct PrepareCommand: AsyncParsableCommand {
       Run once in a new checkout, and again after dependency changes or agt validate --clean. Uses the project's \
       validation configuration and the same SwiftPM scratch and Xcode DerivedData paths as agt validate. \
       Resolves dependencies and evaluates manifests; does not build targets, run tests, or boot simulators. \
+      A clean checkout also prepares the separate worktree that committed validation uses. With uncommitted changes, \
+      submodule commits that are not on a remote, or a validation already running, only the live checkout is prepared. \
       Sandboxes such as Claude Code's may forbid creating dependency Git config or hooks. In those environments, \
       run this command once outside the sandbox with explicit user approval, or ask the user to run it. \
       This command never leaves its enclosing sandbox automatically. Successful preparation is not validation.
