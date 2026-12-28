@@ -20,39 +20,48 @@ struct ValidationSnapshot: Codable {
   let config: ValidationConfig
 
   /// Captures the commit before checking cleanliness, and refuses a checkout that moves during admission.
-  init(process: ValidationProcess, config: ValidationConfig, refreshBaseline: Bool = true) throws {
+  ///
+  /// Refreshes `origin/main` once the checkout is accepted, giving up after `fetchTimeout`. Without a timeout, it uses the
+  /// refs as they are.
+  init(process: ValidationProcess, config: ValidationConfig, fetchTimeout: Duration? = .seconds(30)) throws {
     let commit = try Self.git(["rev-parse", "HEAD"], using: process)
-    let warning = refreshBaseline ? try Self.refreshOriginMain(using: process) : ""
     guard try Self.currentCleanCommit(using: process) == commit else {
       throw ToolError("Commit your changes, including submodule changes, before validation. Use --target to check live edits.")
     }
     try Self.checkSubmoduleCommitsArePushed(using: process)
     self.commit = commit
     self.config = config
+    let warning = try fetchTimeout.map { try Self.refreshOriginMain(using: process, timeout: $0) } ?? ""
     // Full validation uses the baseline only to find submodules this branch moved, so it can do without one.
-    if let ref = try Self.comparisonRef(using: process) {
-      let base = try Self.git(["merge-base", ref.commit, commit], using: process)
+    if let ref = try Self.comparisonRef(using: process), let base = try Self.mergeBase(ref.commit, commit, using: process) {
       baseline = base
       baselineReport = "\(warning)Baseline: \(base) (\(ref.name))."
     } else if config.full {
       baseline = nil
       baselineReport = "\(warning)No baseline available. The changed submodule policy includes every submodule."
     } else {
-      throw ToolError("\(warning)Change-scoped validation needs a local main or origin/main branch to compare against. Use --full or --target instead.")
+      throw ToolError(
+        "\(warning)Change-scoped validation needs a local main or origin/main branch that shares history with this commit. A shallow clone may need more history. Use --full or --target instead.")
     }
   }
 
-  /// Update just the tracking ref, leaving other worktrees, tags, submodules and FETCH_HEAD alone.
-  private static func refreshOriginMain(using process: ValidationProcess) throws -> String {
+  /// Updates just the tracking ref, leaving other worktrees, tags, submodules and FETCH_HEAD alone. Returns a warning when
+  /// it cannot, because validation can continue with the refs it has.
+  private static func refreshOriginMain(using process: ValidationProcess, timeout: Duration) throws -> String {
     guard try git(["remote"], using: process).split(separator: "\n").contains("origin") else { return "" }
-    let fetch = try process.capture(
-      ["git", "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--refmap=", "origin", "+refs/heads/main:refs/remotes/origin/main"],
-      environment: ["GIT_TERMINAL_PROMPT": "0"]
-    )
-    guard fetch.status == 0 else {
-      return "Warning: Could not fetch origin/main (git exit \(fetch.status)). Available refs may be stale.\n"
+    let reason: String
+    do {
+      let fetch = try process.capture(
+        ["git", "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--refmap=", "origin", "+refs/heads/main:refs/remotes/origin/main"],
+        environment: ["GIT_TERMINAL_PROMPT": "0"], timeout: timeout
+      )
+      if fetch.status == 0 { return "" }
+      let message = fetch.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+      reason = message.isEmpty ? "git exit \(fetch.status)" : message
+    } catch let error as ValidationProcess.TimedOut {
+      reason = error.description
     }
-    return ""
+    return "Warning: Could not fetch origin/main, so available refs may be stale: \(reason)\n"
   }
 
   /// Compare immutable tips so another checkout fetching mid-request cannot change the selected history.
@@ -65,12 +74,19 @@ struct ValidationSnapshot: Codable {
     let local = try tip("refs/heads/main")
     let remote = try tip("refs/remotes/origin/main")
     guard let local else { return remote.map { ("origin/main", $0) } }
-    if let remote, remote != local {
-      let ancestry = try process.capture(["git", "merge-base", "--is-ancestor", local, remote])
-      if ancestry.status == 0 { return ("origin/main", remote) }
-      guard ancestry.status == 1 else { throw ToolError("Cannot compare main and origin/main: \(ancestry.stderr)") }
+    if let remote, remote != local, try mergeBase(local, remote, using: process) == local {
+      return ("origin/main", remote)
     }
     return ("main", local)
+  }
+
+  /// Returns the best common ancestor of two commits, or nil when they share no history, as in a shallow clone.
+  private static func mergeBase(_ first: String, _ second: String, using process: ValidationProcess) throws -> String? {
+    let result = try process.capture(["git", "merge-base", first, second])
+    guard result.status <= 1 else {
+      throw ToolError("Cannot compare \(first) and \(second) in \(process.workingDirectory): \(result.stderr)")
+    }
+    return result.status == 0 ? result.stdout.trimmingCharacters(in: .newlines) : nil
   }
 
   /// Refuses submodule commits that no remote-tracking branch contains. The validation worktree fetches submodules

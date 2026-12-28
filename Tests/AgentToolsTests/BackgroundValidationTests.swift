@@ -155,6 +155,51 @@ struct BackgroundValidationTests {
     let snapshot = try ValidationSnapshot(process: ValidationProcess(workingDirectory: root.path), config: config)
     #expect(snapshot.baseline == cached)
     #expect(snapshot.baselineReport.contains("Warning"))
+    #expect(snapshot.baselineReport.contains("/missing"), "The warning gives Git's reason")
+  }
+
+  /// A connection that never answers, or that is suspended while asking for a passphrase, is abandoned like a failed fetch.
+  @Test(.timeLimit(.minutes(1)), arguments: ["sleep 5 #", "kill -STOP $$ #"])
+  func abandonsAStalledFetch(ssh: String) throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    _ = try git(["remote", "add", "origin", "ssh://example.invalid/repository.git"], in: root)
+    _ = try git(["config", "core.sshCommand", ssh], in: root)
+    let config = try ValidateCommand.parse([]).config(repoPath: root.path)
+    let snapshot = try ValidationSnapshot(process: ValidationProcess(workingDirectory: root.path), config: config, fetchTimeout: .milliseconds(500))
+    #expect(snapshot.baseline == snapshot.commit)
+    #expect(snapshot.baselineReport.contains("timed out"))
+  }
+
+  /// Fetching main into a shallow clone supplies a ref that shares no history with the requested commit.
+  @Test func shallowCloneHasNoBaseline() throws {
+    let upstream = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: upstream) }
+    _ = try git(["switch", "-qc", "feature/test"], in: upstream)
+    _ = try commitAll(in: upstream)
+    let clone = upstream.appending(path: ".build/clone")
+    _ = try git(["clone", "-q", "--depth", "1", "--branch", "feature/test", upstream.absoluteString, clone.path], in: upstream)
+    let source = ValidationProcess(workingDirectory: clone.path)
+
+    let full = try ValidateCommand.parse(["--full"]).config(repoPath: clone.path)
+    let snapshot = try ValidationSnapshot(process: source, config: full)
+    #expect(snapshot.baseline == nil)
+    #expect(snapshot.baselineReport.contains("No baseline available"))
+
+    let changed = try ValidateCommand.parse([]).config(repoPath: clone.path)
+    let error = #expect(throws: ToolError.self) { try ValidationSnapshot(process: source, config: changed) }
+    #expect(error?.description.contains("shares history") == true)
+  }
+
+  /// A checkout that cannot be validated is refused before waiting for the network.
+  @Test func refusesLocalEditsBeforeFetching() throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    _ = try git(["remote", "add", "origin", root.path], in: root)
+    try "let a = 2\n".write(to: root.appending(path: "Tracked.swift"), atomically: true, encoding: .utf8)
+    let config = try ValidateCommand.parse([]).config(repoPath: root.path)
+    #expect(throws: ToolError.self) { try ValidationSnapshot(process: ValidationProcess(workingDirectory: root.path), config: config) }
+    #expect(try git(["for-each-ref", "refs/remotes"], in: root).isEmpty)
   }
 
   /// A remote-only baseline is sufficient. Change-scoped validation requires at least one ref.
@@ -180,6 +225,7 @@ struct BackgroundValidationTests {
     let root = try makeRepo()
     defer { try? FileManager.default.removeItem(at: root) }
     try addPackage(to: root)
+    _ = try git(["remote", "add", "origin", root.path], in: root)
     let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
     try await PrepareCommand.prepare(repoPath: root.path, plan: true)
     #expect(FileManager.default.fileExists(atPath: paired.path) == false)
@@ -193,6 +239,7 @@ struct BackgroundValidationTests {
     try paired.materialise(commit: pinned)
     #expect(FileManager.default.fileExists(atPath: indexLock.path))
     #expect(try git(["status", "--porcelain"], in: root).isEmpty)
+    #expect(try git(["for-each-ref", "refs/remotes"], in: root).isEmpty, "Preparation does not refresh the baseline")
   }
 
   /// The live checkout is still prepared when its validation checkout cannot be, because nobody asked for validation yet.
