@@ -2,6 +2,7 @@
 
 - [2026-12-28 Keep the Local Claude Profile in XDG Data](2026-12-28-claude-xdg.md) — Store the isolated Claude profile under the XDG data directory.
 - [2026-12-28 Lint GitHub Actions Workflows](2026-12-28-workflow-lint.md) — Include actionlint findings in formatting checks.
+- [2026-12-28 Record Instruments Traces in a Clone](2026-12-28-vm-trace.md) — Copy a guest Instruments recording back to the host.
 
 - [2026-12-26 Agents Repository Markers](2026-12-26-agents-repository-markers.md) — `agt` recognises the shared Agents checkout by `plugins/` where it used `skills/`, so Agents can drop its last standalone skills.
 

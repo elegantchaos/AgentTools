@@ -75,8 +75,8 @@ struct VMGuest {
   }
 
   /// Returns the scp command line that copies the guest file `guestPath` to `hostPath`.
-  func copyArguments(from guestPath: String, to hostPath: String) -> [String] {
-    ["scp"] + options(connectTimeout: Self.commandConnectTimeout) + ["\(user)@\(host):\(guestPath)", hostPath]
+  func copyArguments(from guestPath: String, to hostPath: String, recursive: Bool = false) -> [String] {
+    ["scp"] + (recursive ? ["-r"] : []) + options(connectTimeout: Self.commandConnectTimeout) + ["\(user)@\(host):\(guestPath)", hostPath]
   }
 
   /// Returns the guest command that opens `app`, a path relative to the share unless absolute, with launch arguments.

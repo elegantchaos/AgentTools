@@ -35,6 +35,9 @@ struct VMArgumentsTests {
   /// scp copies from the guest with the same options, and the old host key is forgotten from tart's file only.
   @Test func scpAndForgetArguments() {
     #expect(guest.copyArguments(from: "/tmp/shot.png", to: "/work/shot.png") == ["scp"] + options + ["tester@192.168.64.7:/tmp/shot.png", "/work/shot.png"])
+    #expect(
+      guest.copyArguments(from: "/tmp/a.trace", to: "/work/a.trace", recursive: true)
+        == ["scp", "-r"] + options + ["tester@192.168.64.7:/tmp/a.trace", "/work/a.trace"])
     #expect(guest.forgetHostKeyArguments == ["ssh-keygen", "-R", "192.168.64.7", "-f", "/keys/known hosts"])
   }
 
