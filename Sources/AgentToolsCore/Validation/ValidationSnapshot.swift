@@ -20,8 +20,9 @@ struct ValidationSnapshot: Codable {
   let config: ValidationConfig
 
   /// Captures the commit before checking cleanliness, and refuses a checkout that moves during admission.
-  init(process: ValidationProcess, config: ValidationConfig) throws {
+  init(process: ValidationProcess, config: ValidationConfig, refreshBaseline: Bool = true) throws {
     let commit = try Self.git(["rev-parse", "HEAD"], using: process)
+    let warning = refreshBaseline ? try Self.refreshOriginMain(using: process) : ""
     guard try Self.currentCleanCommit(using: process) == commit else {
       throw ToolError("Commit your changes, including submodule changes, before validation. Use --target to check live edits.")
     }
@@ -29,24 +30,47 @@ struct ValidationSnapshot: Codable {
     self.commit = commit
     self.config = config
     // Full validation uses the baseline only to find submodules this branch moved, so it can do without one.
-    let candidates = ["refs/heads/main", "refs/remotes/origin/main"]
-    if let ref = try candidates.first(where: { try process.capture(["git", "rev-parse", "--verify", "--quiet", $0]).status == 0 }) {
-      let base = try Self.git(["merge-base", ref, commit], using: process)
+    if let ref = try Self.comparisonRef(using: process) {
+      let base = try Self.git(["merge-base", ref.commit, commit], using: process)
       baseline = base
-      if ref == candidates[0],
-        let remote = try? Self.git(["merge-base", candidates[1], commit], using: process),
-        remote != base, try process.capture(["git", "merge-base", "--is-ancestor", ref, candidates[1]]).status == 0
-      {
-        baselineReport = "Baseline: \(base) (main). Local main is behind origin/main. Comparing with origin/main would use \(remote)."
-      } else {
-        baselineReport = "Baseline: \(base) (\(ref == candidates[0] ? "main" : "origin/main"))."
-      }
+      baselineReport = "\(warning)Baseline: \(base) (\(ref.name))."
     } else if config.full {
       baseline = nil
-      baselineReport = "No baseline available. The changed submodule policy includes every submodule."
+      baselineReport = "\(warning)No baseline available. The changed submodule policy includes every submodule."
     } else {
-      throw ToolError("Change-scoped validation needs a local main or origin/main branch to compare against. Use --full or --target instead.")
+      throw ToolError("\(warning)Change-scoped validation needs a local main or origin/main branch to compare against. Use --full or --target instead.")
     }
+  }
+
+  /// Update just the tracking ref, leaving other worktrees, tags, submodules and FETCH_HEAD alone.
+  private static func refreshOriginMain(using process: ValidationProcess) throws -> String {
+    guard try git(["remote"], using: process).split(separator: "\n").contains("origin") else { return "" }
+    let fetch = try process.capture(
+      ["git", "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--refmap=", "origin", "+refs/heads/main:refs/remotes/origin/main"],
+      environment: ["GIT_TERMINAL_PROMPT": "0"]
+    )
+    guard fetch.status == 0 else {
+      return "Warning: Could not fetch origin/main (git exit \(fetch.status)). Available refs may be stale.\n"
+    }
+    return ""
+  }
+
+  /// Compare immutable tips so another checkout fetching mid-request cannot change the selected history.
+  private static func comparisonRef(using process: ValidationProcess) throws -> (name: String, commit: String)? {
+    func tip(_ ref: String) throws -> String? {
+      let result = try process.capture(["git", "rev-parse", "--verify", "--quiet", ref])
+      return result.status == 0 ? result.stdout.trimmingCharacters(in: .newlines) : nil
+    }
+
+    let local = try tip("refs/heads/main")
+    let remote = try tip("refs/remotes/origin/main")
+    guard let local else { return remote.map { ("origin/main", $0) } }
+    if let remote, remote != local {
+      let ancestry = try process.capture(["git", "merge-base", "--is-ancestor", local, remote])
+      if ancestry.status == 0 { return ("origin/main", remote) }
+      guard ancestry.status == 1 else { throw ToolError("Cannot compare main and origin/main: \(ancestry.stderr)") }
+    }
+    return ("main", local)
   }
 
   /// Refuses submodule commits that no remote-tracking branch contains. The validation worktree fetches submodules

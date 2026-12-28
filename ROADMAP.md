@@ -14,7 +14,6 @@ Next, fix what road testing finds, then retire paired worktrees. Measure remaini
 
 | Slice | Finish condition | State |
 | --- | --- | --- |
-| Validation baseline | Show the pinned comparison and flag a stale local main when it changes scope. | Diagnostic implemented. Automatic selection remains open. |
 | Reuse recorded validation passes | Measure exact-commit opt-in reuse before considering reuse across parent commits. | See [0013](Extras/Decisions/0013-validation-reuses-recorded-passes.md). |
 | Retire paired worktrees | A paired validation worktree is removed or pruned when its development worktree goes away. | Open question in the [Validation Design](Extras/Documentation/Validation%20Design.md). |
 | Submodule test selection | Check the original Bookish case against the scheme-only exception. | A Git fixture covers committed upgrades and test-action changes. |

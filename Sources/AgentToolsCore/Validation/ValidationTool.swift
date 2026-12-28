@@ -167,7 +167,7 @@ final class ValidationTool {
     }
     var settings = config
     settings.full = true
-    let request = try ValidationSnapshot(process: process, config: settings)
+    let request = try ValidationSnapshot(process: process, config: settings, refreshBaseline: false)
     try checkout.checkLocation()
     let lock: RepositoryOperationLock
     do {
