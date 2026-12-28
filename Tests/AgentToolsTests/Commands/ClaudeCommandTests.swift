@@ -81,20 +81,24 @@ struct ClaudeCommandTests {
   }
 
   /// A second launch uses the same private directory and leaves the saved Claude state intact.
-  @Test func retainsLocalProfile() throws {
+  @Test(arguments: ["", "relative", "/custom"])
+  func retainsLocalProfile(data: String) throws {
     let fileManager = FileManager.default
     let userHome = fileManager.temporaryDirectory.appending(path: "agt-claude-test-\(UUID().uuidString)")
     defer { try? fileManager.removeItem(at: userHome) }
 
-    let profile = try ClaudeCommand.prepareProfile(in: userHome)
-    #expect(profile == userHome.appending(path: "Library/Application Support/AgentTools/ClaudeOllama", directoryHint: .isDirectory))
+    let custom = userHome.appending(path: "custom")
+    let environment = ["XDG_DATA_HOME": data == "/custom" ? custom.path : data]
+    let base = data == "/custom" ? custom : userHome.appending(path: ".local/share")
+    let profile = try ClaudeCommand.prepareProfile(in: userHome, environment: environment)
+    #expect(profile == base.appending(path: "agt/ClaudeOllama", directoryHint: .isDirectory))
     let permissions = try fileManager.attributesOfItem(atPath: profile.path)[.posixPermissions] as? Int
     #expect(permissions == 0o700)
 
     let settings = profile.appending(path: ".claude.json")
     let state = Data(#"{"hasCompletedOnboarding":true}"#.utf8)
     try state.write(to: settings)
-    let nextProfile = try ClaudeCommand.prepareProfile(in: userHome)
+    let nextProfile = try ClaudeCommand.prepareProfile(in: userHome, environment: environment)
     #expect(nextProfile == profile)
     #expect(try Data(contentsOf: nextProfile.appending(path: ".claude.json")) == state)
   }

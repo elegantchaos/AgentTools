@@ -36,7 +36,7 @@ agt claude --model qwen3.6:35b-a3b-q4_K_M
 
 The launcher reads the installed models at startup and shows them by their Ollama IDs in `/model`. It starts with the saved model when installed and falls back to `gpt-oss:20b`. Use `--model` to choose a model for one launch.
 
-Sessions use a short system prompt and have no tools. The launcher runs in your current directory and keeps its own Claude profile under `~/Library/Application Support/AgentTools/ClaudeOllama`. Onboarding, workspace trust, and session history persist there. Claude reads model preferences, effort, and any thinking or token limits you set from `.claude/settings.json` in that profile. For your hosted models and regular configuration, run `claude`.
+Sessions use a short system prompt and have no tools. The launcher runs in your current directory and keeps its own Claude profile under `$XDG_DATA_HOME/agt/ClaudeOllama`, defaulting to `~/.local/share/agt/ClaudeOllama`. Existing profiles in `~/Library/Application Support/AgentTools/ClaudeOllama` stay in place. Expect to complete onboarding once at the new location. Onboarding, workspace trust, and session history persist there. Claude reads model preferences, effort, and any thinking or token limits you set from `.claude/settings.json` in that profile. For your hosted models and regular configuration, run `claude`.
 
 ### Refresh
 
