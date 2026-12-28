@@ -64,6 +64,7 @@ final class ValidationTool {
     if config.status || config.wait {
       try reportBackground(waiting: config.wait)
     } else if let workerSnapshot {
+      print(workerSnapshot.baselineReport)
       try runWorker(workerSnapshot)
     } else if config.target != nil {
       guard !config.full, !config.background else {
@@ -73,6 +74,7 @@ final class ValidationTool {
     } else {
       try checkout.checkLocation()
       let request = try ValidationSnapshot(process: process, config: config)
+      print(request.baselineReport)
       if config.planOnly {
         try validateSnapshot(request)
         return
@@ -291,6 +293,9 @@ final class ValidationTool {
     let project = ValidationDiscovery.project(override: config.projectOverride, repoPath: repoPath)
 
     let container = workspace.map { ["-workspace", $0] } ?? project.map { ["-project", $0] } ?? []
+    if snapshot != nil, config.full {
+      try ValidationDiscovery.checkLocalPackages(container: container, repoPath: repoPath)
+    }
     if !config.full || config.target != nil {
       try runFast(container: container, packageDirs: packageDirs, paths: paths)
       return
@@ -627,6 +632,9 @@ final class ValidationTool {
       return
     }
 
+    if snapshot != nil, !scope.productSources.isEmpty {
+      try ValidationDiscovery.checkLocalPackages(container: container, repoPath: repoPath)
+    }
     let schemes = scope.productSources.isEmpty && scope.unmatchedTargets.isEmpty || container.isEmpty ? [] : try listSchemes(container)
     let productSchemes = scope.productSources.isEmpty || container.isEmpty ? [] : try self.productSchemes(container: container, schemes: schemes, rootPackage: nil)
     var steps = ValidationPlan.fastSteps(

@@ -13,6 +13,9 @@ struct ValidationSnapshot: Codable {
   /// Baseline for change-scoped validation.
   let baseline: String?
 
+  /// Describes the pinned comparison in foreground output and background logs.
+  let baselineReport: String
+
   /// Resolved options, including machine-local settings from the development worktree.
   let config: ValidationConfig
 
@@ -28,9 +31,19 @@ struct ValidationSnapshot: Codable {
     // Full validation uses the baseline only to find submodules this branch moved, so it can do without one.
     let candidates = ["refs/heads/main", "refs/remotes/origin/main"]
     if let ref = try candidates.first(where: { try process.capture(["git", "rev-parse", "--verify", "--quiet", $0]).status == 0 }) {
-      baseline = try Self.git(["merge-base", ref, commit], using: process)
+      let base = try Self.git(["merge-base", ref, commit], using: process)
+      baseline = base
+      if ref == candidates[0],
+        let remote = try? Self.git(["merge-base", candidates[1], commit], using: process),
+        remote != base, try process.capture(["git", "merge-base", "--is-ancestor", ref, candidates[1]]).status == 0
+      {
+        baselineReport = "Baseline: \(base) (main). Local main is behind origin/main. Comparing with origin/main would use \(remote)."
+      } else {
+        baselineReport = "Baseline: \(base) (\(ref == candidates[0] ? "main" : "origin/main"))."
+      }
     } else if config.full {
       baseline = nil
+      baselineReport = "No baseline available. The changed submodule policy includes every submodule."
     } else {
       throw ToolError("Change-scoped validation needs a local main or origin/main branch to compare against. Use --full or --target instead.")
     }
@@ -59,8 +72,31 @@ struct ValidationSnapshot: Codable {
   /// Returns changed paths, including both sides of renames as deletion and addition.
   func changedPaths(using process: ValidationProcess) throws -> [String] {
     guard let baseline else { return [] }
-    return try Self.git(["diff", "--no-renames", "--name-only", "-z", baseline, commit, "--"], using: process)
-      .split(separator: "\0").map(String.init)
+    return try GitChange.between(baseline, commit, using: process).filter { change in
+      guard config.full, config.testSubmodules == .changed, change.movesSubmodule else { return true }
+      return !Self.onlySchemeUpgrades(in: change, using: process)
+    }.map(\.path)
+  }
+
+  /// A moved gitlink still needs tests unless both revisions are available and every edit is an Xcode stamp.
+  private static func onlySchemeUpgrades(in submodule: GitChange, using process: ValidationProcess) -> Bool {
+    guard let changes = try? GitChange.between(submodule.ids.old, submodule.ids.new, in: submodule.path, using: process), !changes.isEmpty else { return false }
+    return changes.allSatisfy { change in
+      guard change.modes == ("100644", "100644"), change.status == "M", change.path.hasSuffix(".xcscheme"),
+        let before = schemeWithoutStamp(submodule.path, blob: change.ids.old, using: process),
+        let after = schemeWithoutStamp(submodule.path, blob: change.ids.new, using: process)
+      else { return false }
+      return before.utf8.elementsEqual(after.utf8)
+    }
+  }
+
+  /// Compare committed blobs, keeping even whitespace outside the root scheme's numeric stamp significant.
+  private static func schemeWithoutStamp(_ path: String, blob: String, using process: ValidationProcess) -> String? {
+    guard let result = try? process.capture(["git", "-C", path, "cat-file", "blob", blob]),
+      result.status == 0, !result.stdout.contains("\u{FFFD}"),
+      let match = result.stdout.firstMatch(of: /^\s*(?:<\?xml[^>]*\?>\s*)?<Scheme\s+LastUpgradeVersion\s*=\s*"([0-9]+)"/)
+    else { return nil }
+    return result.stdout.replacingCharacters(in: match.1.startIndex..<match.1.endIndex, with: "")
   }
 
   /// Runs a Git command and preserves its diagnostic on failure.

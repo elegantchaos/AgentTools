@@ -61,11 +61,46 @@ struct ValidationCheckout {
       throw ToolError("Refusing to reset an unowned or non-detached checkout at \(path).")
     }
 
+    // Compare with the last checkout (even a plan or failed build) before resetting it, so an interrupted clean-up is retried.
+    if mayRemoveResources(from: try git(["rev-parse", "HEAD"], checkout), to: commit) {
+      let paths = ValidationPaths(repoPath: path)
+      guard Self.resolved(paths.root) == Self.resolved(path) + "/.build/agt" else {
+        throw ToolError("Refusing to clean redirected validation products at \(paths.root).")
+      }
+      try paths.discardProducts()
+    }
     _ = try git(["reset", "--hard", commit], checkout)
     _ = try git(["clean", "-ffdx", "-e", "/.build/agt/"], checkout)
     _ = try git(["submodule", "sync", "--recursive"], checkout)
     _ = try git(["submodule", "update", "--init", "--recursive", "--checkout", "--force"], checkout)
     _ = try git(["submodule", "foreach", "--recursive", "git clean -ffdx"], checkout)
+  }
+
+  /// Whether switching between two commits may remove a resource, including from a submodule or by moving it.
+  ///
+  /// Xcode and SwiftPM leave the bundle a resource came from behind, where tests can still find it.
+  func mayRemoveResources(from old: String, to new: String) -> Bool {
+    Self.mayRemoveResources(from: old, to: new, using: source)
+  }
+
+  /// Compares two commits of the repository that `process` runs in, following submodules to the commits they are pinned to.
+  ///
+  /// The development checkout usually has both commits of a submodule. When it does not, assume a resource was removed.
+  private static func mayRemoveResources(from old: String, to new: String, using process: ValidationProcess) -> Bool {
+    guard let changes = try? GitChange.between(old, new, using: process) else { return true }
+    return changes.contains { change in
+      if change.movesSubmodule {
+        let submodule = ValidationProcess(workingDirectory: "\(process.workingDirectory)/\(change.path)")
+        return mayRemoveResources(from: change.ids.old, to: change.ids.new, using: submodule)
+      }
+      return change.wasSubmodule || change.status == "D" && mayBeResource(change.path)
+    }
+  }
+
+  /// Whether deleting `path` may take a resource out of a bundle. Removing a manifest can remove any number of them.
+  private static func mayBeResource(_ path: String) -> Bool {
+    if path.hasSuffix(".swift") { return path.split(separator: "/").last == "Package.swift" }
+    return !path.hasSuffix(".md") || path.contains("/Resources/")
   }
 
   /// Translates a source-relative override into the snapshot and refuses references outside it.

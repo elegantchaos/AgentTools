@@ -96,6 +96,24 @@ struct BackgroundValidationTests {
     #expect(throws: ToolError.self) { try ValidationTool(config: config, repoPath: root.path).run() }
   }
 
+  /// A stale local main can make a documentation change appear to include earlier code changes.
+  @Test func reportsStaleBaseline() throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let source = ValidationProcess(workingDirectory: root.path)
+    let config = try ValidateCommand.parse([]).config(repoPath: root.path)
+    let initial = try ValidationSnapshot(process: source, config: config)
+    _ = try git(["switch", "--quiet", "-c", "feature/test"], in: root)
+    try "let a = 2\n".write(to: root.appending(path: "Tracked.swift"), atomically: true, encoding: .utf8)
+    _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qam", "Earlier change"], in: root)
+    _ = try git(["update-ref", "refs/remotes/origin/main", "HEAD"], in: root)
+    let snapshot = try ValidationSnapshot(process: source, config: config)
+    #expect(snapshot.baseline == initial.commit)
+    #expect(snapshot.baselineReport.contains("behind origin/main"))
+    #expect(snapshot.baselineReport.contains(snapshot.commit))
+    #expect(initial.baselineReport.contains("behind") == false)
+  }
+
   @Test func changeScopeFallsBackToOriginMainAndFailsClearlyWithoutEither() throws {
     let root = try makeRepo()
     defer { try? FileManager.default.removeItem(at: root) }
@@ -231,6 +249,135 @@ struct BackgroundValidationTests {
     )
   }
 
+  /// Committed validation should identify an ignored local package before asking Xcode to resolve it.
+  @Test(arguments: ["project.xcproj", "project.pbxproj"])
+  func ignoredLocalPackage(_ format: String) throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let project = root.appending(path: "Lab.xcodeproj")
+    let local = root.appending(path: "Dependencies/Kit")
+    try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+    try Data().write(to: local.appending(path: "Package.swift"))
+    try ".build/\nDependencies/\n".write(to: root.appending(path: ".gitignore"), atomically: true, encoding: .utf8)
+    let contents =
+      format == "project.xcproj"
+      ? #"{"packages":[{"kind":"local","path":"Dependencies/Kit"},{"kind":"remote","path":"Ignored"}]}"#
+      : "isa = XCLocalSwiftPackageReference; relativePath = Dependencies/Kit;"
+    try contents.write(to: project.appending(path: format), atomically: true, encoding: .utf8)
+    _ = try git(["add", "."], in: root)
+    _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Lab"], in: root)
+    #expect(ValidationDiscovery.project(override: nil, repoPath: root.path) != nil)
+    #expect(ValidationDiscovery.fingerprintFiles(repoPath: root.path).contains("Lab.xcodeproj/\(format)"))
+    #expect(ValidationDiscovery.referencedPackages(container: ["-project", project.path]) == [local.path])
+    let config = try ValidateCommand.parse(["--full", "--plan"]).config(repoPath: root.path)
+    let error = try #require(throws: ToolError.self) { try ValidationTool(config: config, repoPath: root.path).run() }
+    #expect(error.description.contains("Lab.xcodeproj"))
+    #expect(error.description.contains("Dependencies/Kit"))
+    #expect(error.description.contains("--target"))
+    #expect(FileManager.default.fileExists(atPath: local.appending(path: "Package.swift").path))
+
+    // A change to app source builds the same project, so it needs the same explanation.
+    _ = try git(["switch", "--quiet", "-c", "feature/test"], in: root)
+    try "let a = 2\n".write(to: root.appending(path: "Tracked.swift"), atomically: true, encoding: .utf8)
+    _ = try commitAll(in: root)
+    let changed = try ValidateCommand.parse(["--plan"]).config(repoPath: root.path)
+    let scoped = try #require(throws: ToolError.self) { try ValidationTool(config: changed, repoPath: root.path).run() }
+    #expect(scoped.description.contains("Dependencies/Kit"))
+  }
+
+  /// Old Xcode and SwiftPM bundles must not survive a resource move in either direction, but downloaded dependencies must.
+  @Test func movingResourcesInvalidatesProducts() throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
+    let files = FileManager.default
+    let outputs = ["DerivedData", "packages/Kits/One/DerivedData", "root/DerivedData", "swiftpm/root", "swiftpm/packages/Kits/One"]
+    let dependencies = outputs.map { $0.hasPrefix("swiftpm") ? "\($0)/checkouts/Dep" : "\($0)/SourcePackages/checkouts/Dep" }
+    let cache = URL(fileURLWithPath: paired.path).appending(path: ".build/agt")
+
+    /// Commit the resource in the package that owns it at this revision.
+    func revision(_ owner: String) throws -> String {
+      let directory = root.appending(path: "Sources/\(owner)/Seeds")
+      try files.createDirectory(at: directory, withIntermediateDirectories: true)
+      try Data().write(to: directory.appending(path: "seed.txt"))
+      _ = try git(["add", "Sources"], in: root)
+      _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", owner], in: root)
+      return try git(["rev-parse", "HEAD"], in: root).trimmingCharacters(in: .newlines)
+    }
+
+    let first = try revision("One")
+    try files.removeItem(at: root.appending(path: "Sources/One"))
+    let second = try revision("Two")
+    try paired.materialise(commit: first)
+    for next in [second, first] {
+      let products = outputs.map { cache.appending(path: "\($0)/Build/Products/Old.bundle") }
+      for directory in products + dependencies.map({ cache.appending(path: $0) }) {
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+      }
+      for scratch in outputs where scratch.hasPrefix("swiftpm") {
+        try Data().write(to: cache.appending(path: "\(scratch)/workspace-state.json"))
+      }
+      try paired.materialise(commit: next)
+      for product in products {
+        #expect(files.fileExists(atPath: product.path) == false)
+      }
+      for dependency in dependencies {
+        #expect(files.fileExists(atPath: cache.appending(path: dependency).path), "\(dependency)")
+      }
+    }
+  }
+
+  /// Deleting source or ordinary documentation keeps warm products; deleting a possible resource does not.
+  @Test(arguments: [("Old.swift", false), ("Docs/Old.md", false), ("Sources/One/Resources/Old.md", true), ("Old.json", true), ("Kit/Package.swift", true)])
+  func onlyRemovedResourcesClearProducts(path: String, clears: Bool) throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
+    let file = root.appending(path: path)
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: file)
+    let before = try commitAll(in: root)
+    try FileManager.default.removeItem(at: file)
+    let after = try commitAll(in: root)
+
+    try paired.materialise(commit: before)
+    let product = URL(fileURLWithPath: paired.path).appending(path: ".build/agt/DerivedData/Build/Products/App")
+    try FileManager.default.createDirectory(at: product, withIntermediateDirectories: true)
+    try paired.materialise(commit: after)
+    #expect(FileManager.default.fileExists(atPath: product.path) != clears)
+  }
+
+  /// A resource that leaves a submodule only shows in the parent as a new submodule commit.
+  @Test func submoduleResourceMovesClearProducts() throws {
+    let (root, remote) = try makeRepoWithSubmodule()
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      try? FileManager.default.removeItem(at: remote)
+    }
+    let sub = root.appending(path: "Sub")
+    let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
+    let start = try commitAll(in: root)
+
+    try "let b = 1\n".write(to: sub.appending(path: "New.swift"), atomically: true, encoding: .utf8)
+    _ = try commitAll(in: sub)
+    let edited = try commitAll(in: root)
+    #expect(!paired.mayRemoveResources(from: start, to: edited))
+
+    try FileManager.default.createDirectory(at: sub.appending(path: "Two"), withIntermediateDirectories: true)
+    _ = try git(["mv", "file.txt", "Two/file.txt"], in: sub)
+    _ = try commitAll(in: sub)
+    let moved = try commitAll(in: root)
+    #expect(paired.mayRemoveResources(from: edited, to: moved))
+    #expect(paired.mayRemoveResources(from: moved, to: edited))
+
+    // A commit this checkout does not have cannot be compared, so assume the worst.
+    _ = try git(["update-index", "--cacheinfo", "160000,\(String(repeating: "1", count: 40)),Sub"], in: root)
+    _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Unknown"], in: root)
+    let unknown = try git(["rev-parse", "HEAD"], in: root).trimmingCharacters(in: .newlines)
+    #expect(paired.mayRemoveResources(from: moved, to: unknown))
+  }
+
   @Test func pairedCheckoutReusesBuildsAndTestsThePinnedCommit() throws {
     let root = try makeRepo()
     defer { try? FileManager.default.removeItem(at: root) }
@@ -296,6 +443,44 @@ struct BackgroundValidationTests {
     #expect(throws: Never.self) { try ValidationSnapshot(process: source, config: config) }
   }
 
+  /// Only the scheme's upgrade stamp may change without requiring another submodule test.
+  @Test func submoduleSchemeSelection() throws {
+    let (root, remote) = try makeRepoWithSubmodule()
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      try? FileManager.default.removeItem(at: remote)
+    }
+    let sub = root.appending(path: "Sub")
+    let source = ValidationProcess(workingDirectory: root.path)
+    let config = try ValidateCommand.parse(["--full"]).config(repoPath: root.path)
+
+    /// Publishes a scheme revision and records its gitlink in the parent.
+    func record(_ version: Int, action: String = "Debug") throws {
+      let scheme = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <Scheme
+           LastUpgradeVersion = "\(version)"
+           version = "1.7">
+           <TestAction buildConfiguration="\(action)"/>
+        </Scheme>
+        """
+      try scheme.write(to: sub.appending(path: "Example.xcscheme"), atomically: true, encoding: .utf8)
+      _ = try git(["add", "Example.xcscheme"], in: sub)
+      for repo in [sub, root] {
+        _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qam", "Update scheme"], in: repo)
+      }
+      _ = try git(["push", "--quiet", "origin", "HEAD:refs/heads/main"], in: sub)
+    }
+
+    try record(2700)
+    _ = try git(["switch", "--quiet", "-c", "feature/test"], in: root)
+    try record(2720)
+    let upgrade = try ValidationSnapshot(process: source, config: config)
+    #expect(try upgrade.changedPaths(using: source).isEmpty)
+    try record(2730, action: "Release")
+    #expect(try ValidationSnapshot(process: source, config: config).changedPaths(using: source) == ["Sub"])
+  }
+
   @Test func fullValidationFindsSubmodulesTheBranchMoved() throws {
     let (root, remote) = try makeRepoWithSubmodule()
     defer {
@@ -342,6 +527,13 @@ struct BackgroundValidationTests {
     _ = try git(["add", "."], in: url)
     _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "Initial"], in: url)
     return url
+  }
+
+  /// Commits everything in a repository, even when nothing changed, and returns the new commit.
+  private func commitAll(in directory: URL) throws -> String {
+    _ = try git(["add", "--all"], in: directory)
+    _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "Change"], in: directory)
+    return try git(["rev-parse", "HEAD"], in: directory).trimmingCharacters(in: .newlines)
   }
 
   /// Runs a git command in a directory and returns its output.

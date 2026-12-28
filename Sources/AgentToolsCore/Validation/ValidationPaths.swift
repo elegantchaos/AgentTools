@@ -28,6 +28,9 @@ struct ValidationPaths {
   /// Advisory lock and diagnostic metadata, preserved through cleaning.
   var lockPath: String { "\(root)/lock" }
 
+  /// The file in which SwiftPM records the dependencies a build directory has checked out.
+  private static let swiftPMState = "workspace-state.json"
+
   /// Resolves the locations for a repository, optionally clearing previous output, and creates them.
   ///
   /// Clearing keeps background validation's state/output and the operation lock's existing inode.
@@ -44,6 +47,51 @@ struct ValidationPaths {
       try fileManager.createDirectory(atPath: directory, withIntermediateDirectories: true)
     }
     return paths
+  }
+
+  /// Removes build products and intermediates, keeping the dependencies that Xcode and SwiftPM have already checked out.
+  ///
+  /// Only recognised dependency state is kept, so a kind of build output this does not know about cannot survive.
+  func discardProducts() throws {
+    for name in ["DerivedData", "root", "packages", "swiftpm"] {
+      let directory = "\(root)/\(name)"
+      if FileManager.default.fileExists(atPath: directory) {
+        try Self.discardProducts(in: directory)
+      }
+    }
+  }
+
+  /// Clears one directory of build output and removes it, unless it holds dependencies. Returns whether it was kept.
+  @discardableResult
+  private static func discardProducts(in directory: String) throws -> Bool {
+    let files = FileManager.default
+    let items = try files.contentsOfDirectory(atPath: directory)
+    let dependencies: Set<String>? =
+      if directory.hasSuffix("/DerivedData") {
+        ["SourcePackages"]
+      } else if items.contains(swiftPMState) {
+        ["artifacts", "checkouts", "registry", "repositories", swiftPMState]
+      } else {
+        nil
+      }
+    var kept = false
+    for item in items {
+      let path = "\(directory)/\(item)"
+      if let dependencies {
+        if dependencies.contains(item) {
+          kept = true
+        } else {
+          try files.removeItem(atPath: path)
+        }
+      } else if try files.attributesOfItem(atPath: path)[.type] as? FileAttributeType == .typeDirectory {
+        // A step on the way to a package's own directory. Links are removed below, never followed.
+        if try discardProducts(in: path) { kept = true }
+      } else {
+        try files.removeItem(atPath: path)
+      }
+    }
+    if !kept { try files.removeItem(atPath: directory) }
+    return kept
   }
 
   /// Returns the private SwiftPM build directory for a package, keeping the root package apart from nested ones.

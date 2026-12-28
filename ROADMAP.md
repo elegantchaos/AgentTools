@@ -1,25 +1,23 @@
 # AgentTools Roadmap
 
-Roadmap for Sam's curation. Last reconciled: **9 November 2026**.
+Roadmap for Sam's curation. Last reconciled: **26 December 2026**.
 
 This overview tracks current priorities, follow-up work and return points for `agt`. Shared guidance that uses `agt` is tracked in the [Agents roadmap](https://github.com/elegantchaos/Agents/blob/main/ROADMAP.md).
 
 ## You Are Here
 
-**Current focus: adopt the 4.0.0 validation modes in shared guidance.**
+**Current focus: validation reliability before recorded-pass reuse.**
 
-PR #14 merged and is released as 4.0.0. Return point: merge elegantchaos/Agents#45 so the `swift:validation` skill uses the new flags, refresh the Swift plugin, and return to Bookish.
+Next, add build and run commands, prepare and retire paired worktrees, and integrate workflow linting. Measure remaining storage costs before relocating builds. Follow up with the Claude profile move, VM traces and simulator recordings.
 
 ## Current And Parked Work
 
 | Slice | Finish condition | State |
 | --- | --- | --- |
-| Paired-worktree validation | PR #14 merged and released; Agents #45 merged and the Swift plugin refreshed. | Merged and released as 4.0.0; Agents #45 pending. |
+| Validation baseline | Show the pinned comparison and flag a stale local main when it changes scope. | Diagnostic implemented. Automatic selection remains open. |
 | Reuse recorded validation passes | Committed validation skips work whose inputs already passed, as described below, with a decision record. | Planned follow-up. |
 | Retire paired worktrees | A paired validation worktree is removed or pruned when its development worktree goes away. | Open question in the [Validation Design](Extras/Documentation/Validation%20Design.md). |
-| Xcode scheme metadata in submodule validation | A `LastUpgradeVersion`-only change to a submodule scheme does not schedule extra package tests under the changed-submodule policy. Source changes and test-relevant scheme changes still get coverage. | Candidate. Reproduce from the reported Bookish case and identify whether selection sees a moved gitlink, local dirt or a scheme write during validation. |
-| Developer example apps in validation | A package can opt into validation of a tracked example workspace in the same snapshot, and standalone labs get a clear diagnostic when a local dependency is absent from that snapshot. | Candidate. [Example App Validation](Extras/Journal/2026-12-14-example-app-validation.md) records the distinct cases and acceptance checks. |
-| Stale Xcode resources across revisions | With warm DerivedData, validating a revision that moves resources between packages produces the same resource layout and test results as a clean build. | Candidate. Reproduce the Bookish case on current AgentTools, including revision switches within one development checkout. Identify which cache or build product survives the switch before choosing a fix. |
+| Submodule test selection | Check the original Bookish case against the scheme-only exception. | A Git fixture covers committed upgrades and test-action changes. |
 | Retire the separate `actionlint` step | A released AgentTools lints GitHub Actions workflows in `agt format`, and the [Git skill](https://github.com/elegantchaos/Agents/blob/main/plugins/baseline/skills/git/SKILL.md) no longer tells agents to run `actionlint` themselves. | Follow-up to PR #40, once it is released. |
 | Sandbox setup for paired worktrees | `agt worktree create` and `agt prepare` create and prepare the paired worktree, so the first committed validation in a sandbox does not need Git metadata writes. | Candidate, from the PR #14 review. |
 | Build and run commands | An agent in a sandbox can build a product scheme and launch the result through `agt`, without stepping outside its sandbox, as described below. | Candidate, from Bookish S10 on 19 November 2026. |
