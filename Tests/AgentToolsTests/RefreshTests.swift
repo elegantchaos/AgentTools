@@ -100,12 +100,23 @@ struct RefreshTests {
     }
   }
 
+  /// Finds OpenCode where Homebrew or its own installer puts it.
+  @Test(arguments: ["opt/homebrew/bin/opencode", ".opencode/bin/opencode"])
+  func fallsBackToInstalledOpenCode(path: String) throws {
+    try withTemporaryDirectory { root in
+      let installed = try makeExecutable(root.appendingPathComponent(path))
+      let locator = RuntimeCommandLocator(environment: [:], homeDirectory: root, rootDirectory: root)
+      #expect(locator.locate(.opencode) == installed)
+    }
+  }
+
   /// Finds nothing when the runtime is not installed.
   @Test func locatesNothingWhenMissing() throws {
     try withTemporaryDirectory { root in
       let locator = RuntimeCommandLocator(environment: [:], homeDirectory: root, rootDirectory: root)
       #expect(locator.locate(.claude) == nil)
       #expect(locator.locate(.codex) == nil)
+      #expect(locator.locate(.opencode) == nil)
     }
   }
 

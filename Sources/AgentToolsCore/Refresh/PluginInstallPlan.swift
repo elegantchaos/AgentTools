@@ -9,12 +9,13 @@ import Foundation
 ///
 /// Each runtime lists the repository's plugins in its own marketplace file. Claude Code loads plugins in place, so
 /// it registers the marketplace, updates it, then installs and updates each plugin to record its current version.
-/// Codex runs plugins from a cached copy, which `plugin add` replaces.
+/// Codex runs plugins from a cached copy, which `plugin add` replaces. OpenCode cannot install these plugins, so it
+/// needs no commands: ``PluginSkillLinker`` links their skills, reading Claude Code's marketplace file.
 enum PluginInstallPlan {
   /// Returns the repository-relative path of the runtime's marketplace file.
   static func marketplacePath(for runtime: AgentRuntime) -> String {
     switch runtime {
-      case .claude: ".claude-plugin/marketplace.json"
+      case .claude, .opencode: ".claude-plugin/marketplace.json"
       case .codex: ".agents/plugins/marketplace.json"
     }
   }
@@ -31,6 +32,8 @@ enum PluginInstallPlan {
         ] + plugins.flatMap { [["plugin", "install", $0], ["plugin", "update", $0]] }
       case .codex:
         return [["plugin", "marketplace", "add", repoRoot]] + plugins.map { ["plugin", "add", $0] }
+      case .opencode:
+        return []
     }
   }
 }

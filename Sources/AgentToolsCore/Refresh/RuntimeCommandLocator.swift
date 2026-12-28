@@ -57,6 +57,12 @@ struct RuntimeCommandLocator {
           "usr/local/bin/codex",
           "Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
         ].map { rootDirectory.appendingPathComponent($0) }
+      case .opencode:
+        [
+          rootDirectory.appendingPathComponent("opt/homebrew/bin/opencode"),
+          rootDirectory.appendingPathComponent("usr/local/bin/opencode"),
+          homeDirectory.appendingPathComponent(".opencode/bin/opencode"),
+        ]
     }
   }
 

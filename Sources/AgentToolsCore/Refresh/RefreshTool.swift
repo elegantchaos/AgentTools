@@ -8,9 +8,10 @@ import Foundation
 
 /// Brings this machine's agent runtimes up to date with the shared Agents repository.
 ///
-/// It syncs and links the public skills, configures both runtimes' sandboxes with ``SandboxConfigurator``, then
-/// installs or refreshes every marketplace plugin in each runtime whose command ``RuntimeCommandLocator`` finds.
-/// Every step is idempotent.
+/// It syncs and links the public skills, and configures Claude Code's and Codex's sandboxes with
+/// ``SandboxConfigurator``. Then, in each runtime whose command ``RuntimeCommandLocator`` finds, it installs or
+/// refreshes every marketplace plugin, or for OpenCode links the plugins' skills with ``PluginSkillLinker``. Every step
+/// is idempotent.
 struct RefreshTool {
   /// Root of the Agents repository.
   let repoRoot: URL
@@ -45,7 +46,7 @@ struct RefreshTool {
       print(entry.summary)
     }
 
-    for runtime in [AgentRuntime.claude, .codex] {
+    for runtime in [AgentRuntime.claude, .codex, .opencode] {
       try installPlugins(in: runtime)
     }
   }
@@ -60,6 +61,11 @@ struct RefreshTool {
     let marketplace = try Data(contentsOf: repoRoot.appendingPathComponent(PluginInstallPlan.marketplacePath(for: runtime)))
     for arguments in try PluginInstallPlan.commands(for: runtime, marketplace: marketplace, repoRoot: repoRoot.path) {
       try runPassingThrough(command, arguments)
+    }
+    if runtime == .opencode {
+      let destination = SkillLinkDestination(
+        runtime: runtime, environment: ProcessInfo.processInfo.environment, homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
+      print(try PluginSkillLinker(repoRoot: repoRoot, destination: destination).link(marketplace: marketplace).summary)
     }
   }
 

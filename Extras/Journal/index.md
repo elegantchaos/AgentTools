@@ -1,5 +1,6 @@
 # Development Journal
 
+- [2026-12-28 OpenCode Skills](2026-12-28-opencode-skills.md) — `agt refresh` links the shared plugins' skills into OpenCode as `plugin:skill`, and removes links to retired ones.
 - [2026-12-28 Keep the Local Claude Profile in XDG Data](2026-12-28-claude-xdg.md) — Store the isolated Claude profile under the XDG data directory.
 - [2026-12-28 Lint GitHub Actions Workflows](2026-12-28-workflow-lint.md) — Include actionlint findings in formatting checks.
 - [2026-12-28 Record Instruments Traces in a Clone](2026-12-28-vm-trace.md) — Copy a guest Instruments recording back to the host.
