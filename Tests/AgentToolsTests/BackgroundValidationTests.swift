@@ -131,6 +131,78 @@ struct BackgroundValidationTests {
     #expect(error?.description.contains("local main or origin/main") == true)
   }
 
+  /// Preparation warms a committed package without moving or building the development checkout.
+  @Test func preparesBothCheckouts() async throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    try addPackage(to: root)
+    let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
+    try await PrepareCommand.prepare(repoPath: root.path, plan: true)
+    #expect(FileManager.default.fileExists(atPath: paired.path) == false)
+    try await PrepareCommand.prepare(repoPath: root.path)
+    #expect(FileManager.default.fileExists(atPath: paired.path + "/.build/agt/swiftpm/root"))
+    let tree = URL(fileURLWithPath: paired.path)
+    let metadata = try git(["rev-parse", "--absolute-git-dir"], in: tree).trimmingCharacters(in: .newlines)
+    let indexLock = URL(fileURLWithPath: metadata).appending(path: "index.lock")
+    try Data().write(to: indexLock, options: .withoutOverwriting)
+    let pinned = try git(["rev-parse", "HEAD"], in: root).trimmingCharacters(in: .newlines)
+    try paired.materialise(commit: pinned)
+    #expect(FileManager.default.fileExists(atPath: indexLock.path))
+    #expect(try git(["status", "--porcelain"], in: root).isEmpty)
+  }
+
+  /// The live checkout is still prepared when its validation checkout cannot be, because nobody asked for validation yet.
+  @Test func preparationSkipsAnUnavailablePair() async throws {
+    let (root, remote) = try makeRepoWithSubmodule()
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      try? FileManager.default.removeItem(at: remote)
+    }
+    try addPackage(to: root)
+    let sub = root.appending(path: "Sub")
+    let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
+    let live = root.appending(path: ".build/agt/swiftpm/root")
+
+    /// Prepares the checkout from scratch and expects only the live one to be ready.
+    func prepareLiveOnly() async throws {
+      try? FileManager.default.removeItem(at: live)
+      try await PrepareCommand.prepare(repoPath: root.path)
+      #expect(FileManager.default.fileExists(atPath: live.path))
+      #expect(!FileManager.default.fileExists(atPath: paired.path))
+    }
+
+    try "local\n".write(to: sub.appending(path: "file.txt"), atomically: true, encoding: .utf8)
+    try await prepareLiveOnly()
+
+    _ = try commitAll(in: sub)
+    _ = try commitAll(in: root)
+    try await prepareLiveOnly()
+
+    _ = try git(["push", "--quiet", "origin", "HEAD:refs/heads/main"], in: sub)
+    let lock = try RepositoryOperationLock(repoPath: root.path, paths: paired.lockPaths)
+    try await prepareLiveOnly()
+    withExtendedLifetime(lock) {}
+  }
+
+  /// A checkout already at the requested commit is left alone only when its submodules are pristine too.
+  @Test func pairedCheckoutCleansStraySubmoduleFiles() throws {
+    let (root, remote) = try makeRepoWithSubmodule()
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      try? FileManager.default.removeItem(at: remote)
+    }
+    let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
+    let commit = try git(["rev-parse", "HEAD"], in: root).trimmingCharacters(in: .newlines)
+    // Git refuses to clone a submodule from a local path unless told otherwise, so finish the first checkout here.
+    #expect(throws: ToolError.self) { try paired.materialise(commit: commit) }
+    let tree = URL(fileURLWithPath: paired.path)
+    _ = try git(["-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init"], in: tree)
+    let stray = tree.appending(path: "Sub/stray.log")
+    try Data().write(to: stray)
+    try paired.materialise(commit: commit)
+    #expect(!FileManager.default.fileExists(atPath: stray.path))
+  }
+
   @Test func pairedCheckoutRefusesACheckoutItDidNotCreate() throws {
     let root = try makeRepo()
     defer { try? FileManager.default.removeItem(at: root) }
@@ -527,6 +599,17 @@ struct BackgroundValidationTests {
     _ = try git(["add", "."], in: url)
     _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "Initial"], in: url)
     return url
+  }
+
+  /// Commits a manifest that makes the repository a Swift package with no dependencies.
+  private func addPackage(to root: URL) throws {
+    let manifest = """
+      // swift-tools-version: 6.2
+      import PackageDescription
+      let package = Package(name: "Example", targets: [.target(name: "Example", path: ".", sources: ["Tracked.swift"])])
+      """
+    try manifest.write(to: root.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
+    _ = try commitAll(in: root)
   }
 
   /// Commits everything in a repository, even when nothing changed, and returns the new commit.

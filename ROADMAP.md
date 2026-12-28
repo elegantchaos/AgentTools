@@ -19,7 +19,6 @@ Next, add build and run commands, prepare and retire paired worktrees, and integ
 | Retire paired worktrees | A paired validation worktree is removed or pruned when its development worktree goes away. | Open question in the [Validation Design](Extras/Documentation/Validation%20Design.md). |
 | Submodule test selection | Check the original Bookish case against the scheme-only exception. | A Git fixture covers committed upgrades and test-action changes. |
 | Retire the separate `actionlint` step | A released AgentTools lints GitHub Actions workflows in `agt format`, and the [Git skill](https://github.com/elegantchaos/Agents/blob/main/plugins/baseline/skills/git/SKILL.md) no longer tells agents to run `actionlint` themselves. | Follow-up to PR #40, once it is released. |
-| Sandbox setup for paired worktrees | `agt worktree create` and `agt prepare` create and prepare the paired worktree, so the first committed validation in a sandbox does not need Git metadata writes. | Candidate, from the PR #14 review. |
 | Build and run commands | An agent in a sandbox can build a product scheme and launch the result through `agt`, without stepping outside its sandbox, as described below. | Candidate, from Bookish S10 on 19 November 2026. |
 | Build output off the internal drive | Per-project build output (`.build/agt` and the paired validation worktrees) can live on another volume, and `agt`'s data, state and cache folders can be overridden as 0012 allows. | Candidate, from PR #31. Measure what fills the drive first; per-project builds are the likely bulk. |
 

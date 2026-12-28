@@ -140,8 +140,54 @@ final class ValidationTool {
       try runStep(step, paths: paths)
     }
     if !config.planOnly {
+      if snapshot == nil {
+        try preparePair()
+      }
       print("Dependency preparation completed. Validation has not run.")
     }
+  }
+
+  /// Warm the isolated checkout only when the live checkout represents a reproducible commit.
+  ///
+  /// The caller asked for dependencies, not validation, so reasons that only stop validation are reported without failing.
+  private func preparePair() throws {
+    guard try ValidationSnapshot.currentCleanCommit(using: process) != nil else {
+      print("Only live dependencies prepared. Commit changes and repeat preparation to warm the validation checkout.")
+      return
+    }
+    let unpushed = try ValidationSnapshot.unpushedSubmodules(using: process)
+    guard unpushed.isEmpty else {
+      print("Only live dependencies prepared. To warm the validation checkout, push the committed changes in these submodules and repeat preparation: \(unpushed.joined(separator: ", ")).")
+      return
+    }
+    var settings = config
+    settings.full = true
+    let request = try ValidationSnapshot(process: process, config: settings)
+    try checkout.checkLocation()
+    let lock: RepositoryOperationLock
+    do {
+      lock = try RepositoryOperationLock(repoPath: repoPath, operation: "paired preparation", wait: false, paths: checkout.lockPaths)
+    } catch let contention as RepositoryOperationLock.Contention {
+      print("Only live dependencies prepared. The validation checkout is held by \(contention.holder) Validation prepares that checkout as it runs.")
+      return
+    }
+    defer { withExtendedLifetime(lock) {} }
+    try checkout.materialise(commit: request.commit)
+    print("Preparing paired dependencies for `\(request.commit)`.")
+    try ValidationTool(config: snapshotSettings(request), repoPath: checkout.path, snapshot: request).prepare()
+  }
+
+  /// Resolve development checkout options against the pinned tree for preparation and execution.
+  private func snapshotSettings(_ request: ValidationSnapshot) throws -> ValidationConfig {
+    var settings = request.config
+    settings.workspaceOverride = try settings.workspaceOverride.map(checkout.snapshotPath)
+    settings.projectOverride = try settings.projectOverride.map(checkout.snapshotPath)
+    settings.packageDirsOverride = try settings.packageDirsOverride?.map(checkout.snapshotPath)
+    // Without a baseline, no submodule can be shown to be unchanged, so test them all.
+    if settings.full, settings.testSubmodules == .changed, request.baseline == nil {
+      settings.testSubmodules = .always
+    }
+    return settings
   }
 
   /// Executes a pinned request while holding ownership of the paired checkout, taking it unless `held` is given.
@@ -154,15 +200,7 @@ final class ValidationTool {
     try checkNotSuperseded()
     try checkout.materialise(commit: request.commit)
     try checkNotSuperseded()
-
-    var settings = request.config
-    settings.workspaceOverride = try settings.workspaceOverride.map(checkout.snapshotPath)
-    settings.projectOverride = try settings.projectOverride.map(checkout.snapshotPath)
-    settings.packageDirsOverride = try settings.packageDirsOverride?.map(checkout.snapshotPath)
-    // Without a baseline, no submodule can be shown to be unchanged, so test them all.
-    if settings.full, settings.testSubmodules == .changed, request.baseline == nil {
-      settings.testSubmodules = .always
-    }
+    let settings = try snapshotSettings(request)
     let tool = ValidationTool(config: settings, repoPath: checkout.path, snapshot: request)
     tool.runner.shouldStop = { [unowned self] in !self.ownsBackgroundStatus() }
     print("Validating commit \(request.commit) in \(checkout.path)")

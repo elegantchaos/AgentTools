@@ -61,6 +61,14 @@ struct ValidationCheckout {
       throw ToolError("Refusing to reset an unowned or non-detached checkout at \(path).")
     }
 
+    // Avoid index and ref writes in a sandbox when preparation already materialised this commit.
+    if try ValidationSnapshot.currentCleanCommit(using: checkout) == commit,
+      try git(["clean", "-nffdx", "-e", "/.build/agt/"], checkout).isEmpty,
+      try git(["submodule", "status", "--recursive"], checkout).split(separator: "\n").allSatisfy({ $0.first == " " }),
+      try git(["submodule", "foreach", "--quiet", "--recursive", "git clean -nffdx"], checkout).isEmpty
+    {
+      return
+    }
     // Compare with the last checkout (even a plan or failed build) before resetting it, so an interrupted clean-up is retried.
     if mayRemoveResources(from: try git(["rev-parse", "HEAD"], checkout), to: commit) {
       let paths = ValidationPaths(repoPath: path)

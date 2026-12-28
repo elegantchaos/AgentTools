@@ -52,14 +52,20 @@ struct ValidationSnapshot: Codable {
   /// Refuses submodule commits that no remote-tracking branch contains. The validation worktree fetches submodules
   /// from their remotes, so it cannot reproduce a commit that exists only in the development worktree.
   static func checkSubmoduleCommitsArePushed(using process: ValidationProcess) throws {
-    let unpushed = try git(
+    let unpushed = try unpushedSubmodules(using: process)
+    guard unpushed.isEmpty else {
+      throw ToolError(
+        "Push the committed changes in these submodules before validation, so the validation worktree can fetch them: \(unpushed.joined(separator: ", ")). Use --target to check them locally.")
+    }
+  }
+
+  /// Returns the paths of submodules pinned to a commit that no remote-tracking branch contains.
+  static func unpushedSubmodules(using process: ValidationProcess) throws -> [String] {
+    let paths = try git(
       ["submodule", "foreach", "--quiet", "--recursive", #"git branch -r --contains "$sha1" 2>/dev/null | grep -q . || echo "$displaypath""#],
       using: process
     )
-    guard unpushed.isEmpty else {
-      let paths = unpushed.split(separator: "\n").joined(separator: ", ")
-      throw ToolError("Push the committed changes in these submodules before validation, so the validation worktree can fetch them: \(paths). Use --target to check them locally.")
-    }
+    return paths.split(separator: "\n").map(String.init)
   }
 
   /// Returns the currently applicable commit, or nil when there are local changes.

@@ -10,6 +10,15 @@ import Foundation
 /// Cleaning preserves the lock file's inode, so another process cannot acquire a replacement lock.
 /// Ownership ends with an explicit unlock, even if a concurrent process launch still references the open file.
 final class RepositoryOperationLock {
+  /// Another operation holds the lock, and the caller chose not to wait for it.
+  struct Contention: Error, CustomStringConvertible {
+    /// The operation in the way, as recorded by its owner.
+    let holder: String
+
+    /// Names the holder, so the reader can tell what to wait for.
+    var description: String { "Cannot acquire the preparation/validation lock; held by \(holder)" }
+  }
+
   /// Descriptor used to acquire and explicitly release checkout ownership.
   private let descriptor: Int32
 
@@ -28,7 +37,7 @@ final class RepositoryOperationLock {
         }
         let owner = (try? Data(contentsOf: URL(fileURLWithPath: lockPath))).flatMap { try? JSONDecoder().decode(RepositoryOperationOwner.self, from: $0) }
         let holder = owner?.description ?? "another preparation or validation operation."
-        guard wait else { throw ToolError("Cannot acquire the preparation/validation lock; held by \(holder)") }
+        guard wait else { throw Contention(holder: holder) }
         reportWait("Waiting for the preparation/validation lock; held by \(holder)")
         guard flock(descriptor, LOCK_EX) == 0 else {
           throw ToolError("Interrupted while waiting for the preparation/validation lock: \(String(cString: strerror(errno)))")
