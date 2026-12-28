@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-07
+- Revised: 2026-12-28
 
 ## Context
 
@@ -20,6 +21,8 @@ Full validation runs local package tests through the product schemes where it ca
 - Every other product package that validation would test is named in a warning, giving the missing test targets or the missing workspace membership, and is tested separately. Validation does not fail because of a gap. A package the submodule policy leaves untested is not warned about: whether its tests run is the scheme's choice, and a warning on every run would be ignored.
 - The check covers scheme testables as well as test plans. Packages in submodules the policy does not test are still examined when the product uses them, so `--plan` can say when a product scheme runs their tests.
 - A package tested separately runs through a shared scheme for it only when that scheme runs all of its tests and it is a workspace member; otherwise in its own directory. Generated package schemes are never used through a workspace.
+
+For a separate submodule test selected by policy, skipping execution requires matching evidence under [0013](0013-validation-reuses-recorded-passes.md). A default branch alone cannot establish coverage. The default selection policy remains `changed`.
 
 ## Alternatives
 

@@ -7,6 +7,9 @@
 enum ValidationStepStatus: String {
   /// The step succeeded.
   case pass = "PASS"
+  /// A previous passing step supplied the evidence for this request.
+  case reused = "REUSED"
+
   /// The step failed.
   case fail = "FAIL"
   /// The step was skipped.

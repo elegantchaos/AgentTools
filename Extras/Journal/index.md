@@ -5,6 +5,7 @@
 - [2026-12-28 Record Instruments Traces in a Clone](2026-12-28-vm-trace.md) — Copy a guest Instruments recording back to the host.
 - [2026-12-28 Simulator Recording](2026-12-28-simulator-recording.md) — Checked timed clips on a booted test iPad.
 - [2026-12-28 Preparing Both Checkouts](2026-12-28-paired-preparation.md) — Prepared live and pinned dependencies for clean checkouts.
+- [2026-12-28 Opt-In Validation Evidence](2026-12-28-validation-pass-reuse.md) — Added explicit reuse for exact committed inputs.
 
 - [2026-12-26 Agents Repository Markers](2026-12-26-agents-repository-markers.md) — `agt` recognises the shared Agents checkout by `plugins/` where it used `skills/`, so Agents can drop its last standalone skills.
 
