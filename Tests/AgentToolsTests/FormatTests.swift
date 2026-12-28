@@ -10,6 +10,22 @@ import Testing
 
 /// Tests file selection, arguments, and option parsing used by `agt format`.
 struct FormatTests {
+  /// Check workflows even when the repository has no Swift sources.
+  @Test func workflows() throws {
+    let repo = try makeTemporaryRepo()
+    defer { try? FileManager.default.removeItem(at: repo) }
+    try write("ignored.yml\n", to: repo.appendingPathComponent(".gitignore"))
+    for name in ["test.yml", "test.yaml", "ignored.yml", "excluded.yml", "other.txt", "nested/test.yml"] {
+      try write("invalid", to: repo.appendingPathComponent(".github/workflows/\(name)"))
+    }
+    let excluded = [".github/workflows/excluded.yml"]
+    #expect(try FormatTool.workflowFiles(repoPath: repo.path, excluding: excluded) == [".github/workflows/test.yaml", ".github/workflows/test.yml"])
+    let strict = FormatTool(repoPath: repo.path, check: true, excluded: excluded, outputMode: .filtered)
+    try strict.run(actionlint: nil)
+    #expect(throws: ToolError.self) { try strict.run(actionlint: "/usr/bin/false") }
+    try FormatTool(repoPath: repo.path, check: false, excluded: excluded, outputMode: .filtered).run(actionlint: "/usr/bin/false")
+  }
+
   @Test func selectsTrackedAndUntrackedSwiftFiles() throws {
     let repoURL = try makeTemporaryRepo()
     defer { try? FileManager.default.removeItem(at: repoURL) }

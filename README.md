@@ -249,7 +249,7 @@ Worktree creation handles Git setup; runtime integration is separate. A desktop 
 - *Fast feedback first.* Build errors should surface as early as possible, so validation starts at the smallest useful scope: the affected module, built for the host platform.
 - *Complete coverage after.* A change can also break another platform, an integration between modules, or a test. Full validation builds the whole product for every platform it supports and runs all of its tests.
 
-Formatting and linting are separate from validation. `agt format` formats tracked and untracked Swift files in place, then lints them and reports findings without failing. Swift files inside a `Resources` directory under `Tests` are treated as fixtures and skipped. Files can opt out with a `// swift-format-ignore-file` comment, and files or directories with `format.exclude`. Use `agt format --check` to check without editing files and fail on findings.
+Formatting and linting are separate from validation. `agt format` formats tracked and untracked Swift files in place, then lints them and reports findings without failing. Swift files inside a `Resources` directory under `Tests` are treated as fixtures and skipped. Files can opt out with a `// swift-format-ignore-file` comment, and files or directories with `format.exclude`. When installed on `PATH`, `actionlint` also checks `.github/workflows/*.yml` and `.yaml` files, even in repositories without Swift files. A missing tool is reported as skipped. Use `agt format --check` to check without editing files and fail on findings.
 
 ```shell
 agt format

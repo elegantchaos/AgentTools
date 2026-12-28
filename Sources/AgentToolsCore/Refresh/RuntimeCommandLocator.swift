@@ -34,6 +34,11 @@ struct RuntimeCommandLocator {
     (onPath(runtime.rawValue) + fallbacks(for: runtime)).first(where: isExecutable)
   }
 
+  /// Returns the first executable named on PATH.
+  func executableOnPath(_ name: String) -> URL? {
+    onPath(name).first(where: isExecutable)
+  }
+
   /// Returns the candidates for `name` in each `PATH` directory.
   private func onPath(_ name: String) -> [URL] {
     (environment["PATH"] ?? "")
