@@ -13,7 +13,9 @@ struct ValidationProcess {
   /// Runs a command to completion and captures its separate output streams, adding `environment` to the inherited one.
   /// `input`, when given, is the command's standard input. It is read from a temporary file rather than a pipe, so a
   /// command that exits without reading it cannot raise SIGPIPE here.
-  func capture(_ arguments: [String], environment: [String: String] = [:], input: Data? = nil) throws -> CommandResult {
+  ///
+  /// `timeout`, when given, stops the command and everything it started once that long has passed, and throws `TimedOut`.
+  func capture(_ arguments: [String], environment: [String: String] = [:], input: Data? = nil, timeout: Duration? = nil) throws -> CommandResult {
     let process = makeProcess(arguments)
     if !environment.isEmpty {
       process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
@@ -29,10 +31,27 @@ struct ValidationProcess {
     process.standardOutput = stdoutPipe
     process.standardError = stderrPipe
 
+    let started = ContinuousClock.now
     try process.run()
+    // This call blocks its thread, so a task might never get one to run on. The watchdog has a thread of its own.
+    let watchdog = timeout.map { limit in
+      Thread { [pid = process.processIdentifier] in
+        Thread.sleep(forTimeInterval: limit / .seconds(1))
+        guard !Thread.current.isCancelled else { return }
+        // Foundation makes each command lead its own process group. A child left running would hold the pipes open, and a
+        // suspended one, such as `ssh` asking for a passphrase, acts on the first signal only once it is resumed.
+        killpg(pid, SIGTERM)
+        killpg(pid, SIGCONT)
+      }
+    }
+    watchdog?.start()
+    defer { watchdog?.cancel() }
     let stdout = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
     let stderr = stderrPipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
+    if let timeout, process.terminationStatus != 0, started.duration(to: .now) >= timeout {
+      throw TimedOut(limit: timeout)
+    }
 
     return CommandResult(
       status: process.terminationStatus,
@@ -127,5 +146,16 @@ struct ValidationProcess {
     process.arguments = arguments
     process.currentDirectoryURL = URL(fileURLWithPath: workingDirectory)
     return process
+  }
+}
+
+extension ValidationProcess {
+  /// Thrown when a command was stopped for taking longer than its caller allowed.
+  struct TimedOut: Error, CustomStringConvertible {
+    /// How long the command was allowed.
+    let limit: Duration
+
+    /// Says how long the command was given.
+    var description: String { "timed out after \(limit.formatted(.units(allowed: [.seconds, .milliseconds], width: .wide)))" }
   }
 }

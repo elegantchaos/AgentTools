@@ -96,24 +96,113 @@ struct BackgroundValidationTests {
     #expect(throws: ToolError.self) { try ValidationTool(config: config, repoPath: root.path).run() }
   }
 
-  /// A stale local main can make a documentation change appear to include earlier code changes.
-  @Test func reportsStaleBaseline() throws {
+  /// Fetch the upstream change before selecting the branch's own files, without advancing local main.
+  @Test(arguments: [false, true])
+  func pinsFetchedBaseline(full: Bool) throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let remote = root.appending(path: ".build/upstream")
+    let initial = try git(["rev-parse", "HEAD"], in: root)
+    _ = try git(["clone", "-q", root.path, remote.path], in: root)
+    _ = try git(["remote", "add", "origin", remote.path], in: root)
+    _ = try git(["fetch", "origin"], in: root)
+    _ = try git(["switch", "-qc", "feature/test"], in: root)
+    try "let a = 2\n".write(to: root.appending(path: "Tracked.swift"), atomically: true, encoding: .utf8)
+    let upstream = try commitAll(in: root)
+    _ = try git(["fetch", root.path, "feature/test"], in: remote)
+    _ = try git(["merge", "--ff-only", "FETCH_HEAD"], in: remote)
+    try "Notes".write(to: root.appending(path: "Notes.md"), atomically: true, encoding: .utf8)
+    _ = try commitAll(in: root)
+
+    let source = ValidationProcess(workingDirectory: root.path)
+    let config = try ValidateCommand.parse(full ? ["--full"] : []).config(repoPath: root.path)
+    let snapshot = try ValidationSnapshot(process: source, config: config)
+    #expect(snapshot.baseline == upstream)
+    #expect(snapshot.baselineReport.contains("(origin/main)"))
+    #expect(try git(["rev-parse", "main"], in: root) == initial)
+    #expect(try git(["rev-parse", "origin/main"], in: root) == upstream + "\n")
+    _ = try git(["update-ref", "refs/remotes/origin/main", "HEAD"], in: root)
+    #expect(try snapshot.changedPaths(using: source) == ["Notes.md"])
+  }
+
+  /// Local history wins when the remote is equal, behind or on another line of development.
+  @Test func respectsLocalMain() throws {
     let root = try makeRepo()
     defer { try? FileManager.default.removeItem(at: root) }
     let source = ValidationProcess(workingDirectory: root.path)
     let config = try ValidateCommand.parse([]).config(repoPath: root.path)
-    let initial = try ValidationSnapshot(process: source, config: config)
-    _ = try git(["switch", "--quiet", "-c", "feature/test"], in: root)
-    try "let a = 2\n".write(to: root.appending(path: "Tracked.swift"), atomically: true, encoding: .utf8)
-    _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qam", "Earlier change"], in: root)
     _ = try git(["update-ref", "refs/remotes/origin/main", "HEAD"], in: root)
-    let snapshot = try ValidationSnapshot(process: source, config: config)
-    #expect(snapshot.baseline == initial.commit)
-    #expect(snapshot.baselineReport.contains("behind origin/main"))
-    #expect(snapshot.baselineReport.contains(snapshot.commit))
-    #expect(initial.baselineReport.contains("behind") == false)
+    #expect(try ValidationSnapshot(process: source, config: config).baselineReport.contains("(main)"))
+    let local = try commitAll(in: root)
+    #expect(try ValidationSnapshot(process: source, config: config).baseline == local)
+    _ = try git(["switch", "-qc", "other", "HEAD^"], in: root)
+    try "Other".write(to: root.appending(path: "Other.md"), atomically: true, encoding: .utf8)
+    let other = try commitAll(in: root)
+    _ = try git(["update-ref", "refs/remotes/origin/main", other], in: root)
+    _ = try git(["switch", "-q", "main"], in: root)
+    #expect(try ValidationSnapshot(process: source, config: config).baseline == local)
   }
 
+  /// An unreachable origin leaves cached history usable and gives a visible warning.
+  @Test func warnsWhenFetchFails() throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    _ = try git(["remote", "add", "origin", root.appending(path: "missing").path], in: root)
+    _ = try git(["switch", "-qc", "feature/test"], in: root)
+    let cached = try commitAll(in: root)
+    _ = try git(["update-ref", "refs/remotes/origin/main", cached], in: root)
+    let config = try ValidateCommand.parse([]).config(repoPath: root.path)
+    let snapshot = try ValidationSnapshot(process: ValidationProcess(workingDirectory: root.path), config: config)
+    #expect(snapshot.baseline == cached)
+    #expect(snapshot.baselineReport.contains("Warning"))
+    #expect(snapshot.baselineReport.contains("/missing"), "The warning gives Git's reason")
+  }
+
+  /// A connection that never answers, or that is suspended while asking for a passphrase, is abandoned like a failed fetch.
+  @Test(.timeLimit(.minutes(1)), arguments: ["sleep 5 #", "kill -STOP $$ #"])
+  func abandonsAStalledFetch(ssh: String) throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    _ = try git(["remote", "add", "origin", "ssh://example.invalid/repository.git"], in: root)
+    _ = try git(["config", "core.sshCommand", ssh], in: root)
+    let config = try ValidateCommand.parse([]).config(repoPath: root.path)
+    let snapshot = try ValidationSnapshot(process: ValidationProcess(workingDirectory: root.path), config: config, fetchTimeout: .milliseconds(500))
+    #expect(snapshot.baseline == snapshot.commit)
+    #expect(snapshot.baselineReport.contains("timed out"))
+  }
+
+  /// Fetching main into a shallow clone supplies a ref that shares no history with the requested commit.
+  @Test func shallowCloneHasNoBaseline() throws {
+    let upstream = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: upstream) }
+    _ = try git(["switch", "-qc", "feature/test"], in: upstream)
+    _ = try commitAll(in: upstream)
+    let clone = upstream.appending(path: ".build/clone")
+    _ = try git(["clone", "-q", "--depth", "1", "--branch", "feature/test", upstream.absoluteString, clone.path], in: upstream)
+    let source = ValidationProcess(workingDirectory: clone.path)
+
+    let full = try ValidateCommand.parse(["--full"]).config(repoPath: clone.path)
+    let snapshot = try ValidationSnapshot(process: source, config: full)
+    #expect(snapshot.baseline == nil)
+    #expect(snapshot.baselineReport.contains("No baseline available"))
+
+    let changed = try ValidateCommand.parse([]).config(repoPath: clone.path)
+    let error = #expect(throws: ToolError.self) { try ValidationSnapshot(process: source, config: changed) }
+    #expect(error?.description.contains("shares history") == true)
+  }
+
+  /// A checkout that cannot be validated is refused before waiting for the network.
+  @Test func refusesLocalEditsBeforeFetching() throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    _ = try git(["remote", "add", "origin", root.path], in: root)
+    try "let a = 2\n".write(to: root.appending(path: "Tracked.swift"), atomically: true, encoding: .utf8)
+    let config = try ValidateCommand.parse([]).config(repoPath: root.path)
+    #expect(throws: ToolError.self) { try ValidationSnapshot(process: ValidationProcess(workingDirectory: root.path), config: config) }
+    #expect(try git(["for-each-ref", "refs/remotes"], in: root).isEmpty)
+  }
+
+  /// A remote-only baseline is sufficient. Change-scoped validation requires at least one ref.
   @Test func changeScopeFallsBackToOriginMainAndFailsClearlyWithoutEither() throws {
     let root = try makeRepo()
     defer { try? FileManager.default.removeItem(at: root) }
@@ -136,6 +225,7 @@ struct BackgroundValidationTests {
     let root = try makeRepo()
     defer { try? FileManager.default.removeItem(at: root) }
     try addPackage(to: root)
+    _ = try git(["remote", "add", "origin", root.path], in: root)
     let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
     try await PrepareCommand.prepare(repoPath: root.path, plan: true)
     #expect(FileManager.default.fileExists(atPath: paired.path) == false)
@@ -149,6 +239,7 @@ struct BackgroundValidationTests {
     try paired.materialise(commit: pinned)
     #expect(FileManager.default.fileExists(atPath: indexLock.path))
     #expect(try git(["status", "--porcelain"], in: root).isEmpty)
+    #expect(try git(["for-each-ref", "refs/remotes"], in: root).isEmpty, "Preparation does not refresh the baseline")
   }
 
   /// The live checkout is still prepared when its validation checkout cannot be, because nobody asked for validation yet.

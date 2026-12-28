@@ -8,7 +8,7 @@ Validation gives fast feedback during editing and records broader evidence for a
 
 - **Development worktree** means the checkout where a person or agent edits the project. This includes the primary checkout.
 - **Validation worktree** means the AgentTools-owned, detached checkout dedicated to change-scoped and full validation for one development worktree.
-- **Baseline** means the merge base between the requested commit and local `main` or, if absent, `origin/main`, pinned when the request is accepted.
+- **Baseline**. For committed validation, fetch `main` from `origin` when configured. If the fetch fails, warn and use the available refs. Pin and report the merge base of the requested commit and local `main`, using `origin/main` when local `main` is absent or strictly behind. Keep local `main` if the branches diverge.
 
 ## Request and scope
 
