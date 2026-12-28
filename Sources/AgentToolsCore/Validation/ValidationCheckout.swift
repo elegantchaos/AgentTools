@@ -61,7 +61,14 @@ struct ValidationCheckout {
       throw ToolError("Refusing to reset an unowned or non-detached checkout at \(path).")
     }
 
-    try discardObsoleteProducts(before: commit, checkout: checkout)
+    // Compare with the last checkout (even a plan or failed build) before resetting it, so an interrupted clean-up is retried.
+    if mayRemoveResources(from: try git(["rev-parse", "HEAD"], checkout), to: commit) {
+      let paths = ValidationPaths(repoPath: path)
+      guard Self.resolved(paths.root) == Self.resolved(path) + "/.build/agt" else {
+        throw ToolError("Refusing to clean redirected validation products at \(paths.root).")
+      }
+      try paths.discardProducts()
+    }
     _ = try git(["reset", "--hard", commit], checkout)
     _ = try git(["clean", "-ffdx", "-e", "/.build/agt/"], checkout)
     _ = try git(["submodule", "sync", "--recursive"], checkout)
@@ -69,28 +76,31 @@ struct ValidationCheckout {
     _ = try git(["submodule", "foreach", "--recursive", "git clean -ffdx"], checkout)
   }
 
-  /// Xcode and SwiftPM can leave obsolete bundles behind after a resource moves. Compare the last
-  /// checkout (even a plan or failed build) before resetting it, so interrupted cleanup is retried.
-  private func discardObsoleteProducts(before commit: String, checkout: ValidationProcess) throws {
-    let removed = try ValidationSnapshot.git(["diff", "--no-renames", "--diff-filter=D", "--name-only", "-z", "HEAD", commit, "--"], using: checkout)
-    guard
-      removed.split(separator: "\0").contains(where: { file in
-        let name = file.split(separator: "/").last
-        return name == "Package.swift" || !file.hasSuffix(".swift") && (!file.hasSuffix(".md") || file.contains("/Resources/"))
-      })
-    else { return }
+  /// Whether switching between two commits may remove a resource, including from a submodule or by moving it.
+  ///
+  /// Xcode and SwiftPM leave the bundle a resource came from behind, where tests can still find it.
+  func mayRemoveResources(from old: String, to new: String) -> Bool {
+    Self.mayRemoveResources(from: old, to: new, using: source)
+  }
 
-    let root = ValidationPaths(repoPath: path).root
-    guard Self.resolved(root) == Self.resolved(path) + "/.build/agt" else {
-      throw ToolError("Refusing to clean redirected validation products at \(root).")
-    }
-    let files = FileManager.default
-    for directory in ["DerivedData", "root", "packages", "swiftpm"] {
-      let output = "\(root)/\(directory)"
-      if files.fileExists(atPath: output) {
-        try files.removeItem(atPath: output)
+  /// Compares two commits of the repository that `process` runs in, following submodules to the commits they are pinned to.
+  ///
+  /// The development checkout usually has both commits of a submodule. When it does not, assume a resource was removed.
+  private static func mayRemoveResources(from old: String, to new: String, using process: ValidationProcess) -> Bool {
+    guard let changes = try? GitChange.between(old, new, using: process) else { return true }
+    return changes.contains { change in
+      if change.movesSubmodule {
+        let submodule = ValidationProcess(workingDirectory: "\(process.workingDirectory)/\(change.path)")
+        return mayRemoveResources(from: change.ids.old, to: change.ids.new, using: submodule)
       }
+      return change.wasSubmodule || change.status == "D" && mayBeResource(change.path)
     }
+  }
+
+  /// Whether deleting `path` may take a resource out of a bundle. Removing a manifest can remove any number of them.
+  private static func mayBeResource(_ path: String) -> Bool {
+    if path.hasSuffix(".swift") { return path.split(separator: "/").last == "Package.swift" }
+    return !path.hasSuffix(".md") || path.contains("/Resources/")
   }
 
   /// Translates a source-relative override into the snapshot and refuses references outside it.

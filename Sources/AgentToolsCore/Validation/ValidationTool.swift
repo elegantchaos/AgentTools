@@ -632,6 +632,9 @@ final class ValidationTool {
       return
     }
 
+    if snapshot != nil, !scope.productSources.isEmpty {
+      try ValidationDiscovery.checkLocalPackages(container: container, repoPath: repoPath)
+    }
     let schemes = scope.productSources.isEmpty && scope.unmatchedTargets.isEmpty || container.isEmpty ? [] : try listSchemes(container)
     let productSchemes = scope.productSources.isEmpty || container.isEmpty ? [] : try self.productSchemes(container: container, schemes: schemes, rootPackage: nil)
     var steps = ValidationPlan.fastSteps(

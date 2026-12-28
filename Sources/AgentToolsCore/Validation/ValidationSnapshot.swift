@@ -72,43 +72,27 @@ struct ValidationSnapshot: Codable {
   /// Returns changed paths, including both sides of renames as deletion and addition.
   func changedPaths(using process: ValidationProcess) throws -> [String] {
     guard let baseline else { return [] }
-    let changes = try Self.git(["diff", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=none", "-z", baseline, commit, "--"], using: process)
-    var records = changes.split(separator: "\0").makeIterator()
-    var paths: [String] = []
-    while let header = records.next() {
-      guard let path = records.next() else { throw ToolError("Missing path in Git change list.") }
-      let fields = header.split(separator: " ")
-      if config.full, config.testSubmodules == .changed, fields.count == 5,
-        fields[0] == ":160000", fields[1] == "160000",
-        Self.onlySchemeUpgrades(in: String(path), from: String(fields[2]), to: String(fields[3]), using: process)
-      {
-        continue
-      }
-      paths.append(String(path))
-    }
-    return paths
+    return try GitChange.between(baseline, commit, using: process).filter { change in
+      guard config.full, config.testSubmodules == .changed, change.movesSubmodule else { return true }
+      return !Self.onlySchemeUpgrades(in: change, using: process)
+    }.map(\.path)
   }
 
   /// A moved gitlink still needs tests unless both revisions are available and every edit is an Xcode stamp.
-  private static func onlySchemeUpgrades(in path: String, from old: String, to new: String, using process: ValidationProcess) -> Bool {
-    let diff = ["-C", path, "diff", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=none", "-z", old, new, "--"]
-    guard let changes = try? git(diff, using: process), !changes.isEmpty else { return false }
-    var records = changes.split(separator: "\0").makeIterator()
-    while let header = records.next() {
-      let fields = header.split(separator: " ")
-      guard fields.count == 5, fields[0] == ":100644", fields[1] == "100644", fields[4] == "M",
-        let file = records.next(), file.hasSuffix(".xcscheme"),
-        let before = schemeWithoutStamp(path, blob: fields[2], using: process),
-        let after = schemeWithoutStamp(path, blob: fields[3], using: process),
-        before.utf8.elementsEqual(after.utf8)
+  private static func onlySchemeUpgrades(in submodule: GitChange, using process: ValidationProcess) -> Bool {
+    guard let changes = try? GitChange.between(submodule.ids.old, submodule.ids.new, in: submodule.path, using: process), !changes.isEmpty else { return false }
+    return changes.allSatisfy { change in
+      guard change.modes == ("100644", "100644"), change.status == "M", change.path.hasSuffix(".xcscheme"),
+        let before = schemeWithoutStamp(submodule.path, blob: change.ids.old, using: process),
+        let after = schemeWithoutStamp(submodule.path, blob: change.ids.new, using: process)
       else { return false }
+      return before.utf8.elementsEqual(after.utf8)
     }
-    return true
   }
 
   /// Compare committed blobs, keeping even whitespace outside the root scheme's numeric stamp significant.
-  private static func schemeWithoutStamp(_ path: String, blob: Substring, using process: ValidationProcess) -> String? {
-    guard let result = try? process.capture(["git", "-C", path, "cat-file", "blob", String(blob)]),
+  private static func schemeWithoutStamp(_ path: String, blob: String, using process: ValidationProcess) -> String? {
+    guard let result = try? process.capture(["git", "-C", path, "cat-file", "blob", blob]),
       result.status == 0, !result.stdout.contains("\u{FFFD}"),
       let match = result.stdout.firstMatch(of: /^\s*(?:<\?xml[^>]*\?>\s*)?<Scheme\s+LastUpgradeVersion\s*=\s*"([0-9]+)"/)
     else { return nil }

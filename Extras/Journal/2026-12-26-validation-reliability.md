@@ -17,3 +17,14 @@ Checked the [example cases](2026-12-14-example-app-validation.md) in an isolated
 A subsequent run in a disposable Bookish clone reproduced the failure. Run `agt validate --full --platforms iOS --test-platforms iOS` on 5ebbac80, then ee307f1f, then 5ebbac80 again. The middle revision moves resources from BookishApp to BookishCatalogue. Version 4.8.0 passed the first two runs. On the reverse switch the build passed and the test log listed 166 failure entries including repeats. Both bundles survived in Products and IndexSectionSeed.bookish.json was absent from BookishAppTests.xctest. A clean run passed on the same simulator.
 
 The candidate at 96f0010 passed both switches without explicit cleaning. On the reverse switch the seed was back in the BookishApp bundle in the app and test product, matching the clean layout.
+
+## Review Follow-Up
+
+The [PR #33 review](../Reviews/PR33%20Review%202026-12-28.md) found that clearing products also threw away resolved dependencies, and that a resource moved inside a submodule cleared nothing.
+
+- `ValidationPaths.discardProducts()` now owns the clearing. It keeps Xcode's `SourcePackages` and SwiftPM's checkouts, repositories, artifacts, registry and `workspace-state.json`, and removes everything else, so an unfamiliar kind of build output cannot survive.
+- A moved submodule is compared commit by commit in the development checkout, following nested submodules. Clearing on every submodule move would be simpler, but projects that move submodules often would lose incremental builds. A commit that is not available locally counts as a possible removal.
+- Change-scoped validation that builds a product scheme gives the same message about unavailable local packages as full validation.
+- Tests now cover deletions that must keep warm products as well as those that must clear them.
+
+A small package with one remote dependency was validated in full for macOS and iOS while its resource folder moved from one target to another and back. Each run left only the current bundle, and the dependency checkouts kept their original creation times. The Bookish replay above was not repeated with this version.

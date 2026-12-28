@@ -276,15 +276,24 @@ struct BackgroundValidationTests {
     #expect(error.description.contains("Dependencies/Kit"))
     #expect(error.description.contains("--target"))
     #expect(FileManager.default.fileExists(atPath: local.appending(path: "Package.swift").path))
+
+    // A change to app source builds the same project, so it needs the same explanation.
+    _ = try git(["switch", "--quiet", "-c", "feature/test"], in: root)
+    try "let a = 2\n".write(to: root.appending(path: "Tracked.swift"), atomically: true, encoding: .utf8)
+    _ = try commitAll(in: root)
+    let changed = try ValidateCommand.parse(["--plan"]).config(repoPath: root.path)
+    let scoped = try #require(throws: ToolError.self) { try ValidationTool(config: changed, repoPath: root.path).run() }
+    #expect(scoped.description.contains("Dependencies/Kit"))
   }
 
-  /// Old Xcode and SwiftPM bundles must not survive a resource move in either direction.
+  /// Old Xcode and SwiftPM bundles must not survive a resource move in either direction, but downloaded dependencies must.
   @Test func movingResourcesInvalidatesProducts() throws {
     let root = try makeRepo()
     defer { try? FileManager.default.removeItem(at: root) }
     let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
     let files = FileManager.default
-    let outputs = ["DerivedData", "packages/One/DerivedData", "root/DerivedData", "swiftpm/root"]
+    let outputs = ["DerivedData", "packages/Kits/One/DerivedData", "root/DerivedData", "swiftpm/root", "swiftpm/packages/Kits/One"]
+    let dependencies = outputs.map { $0.hasPrefix("swiftpm") ? "\($0)/checkouts/Dep" : "\($0)/SourcePackages/checkouts/Dep" }
     let cache = URL(fileURLWithPath: paired.path).appending(path: ".build/agt")
 
     /// Commit the resource in the package that owns it at this revision.
@@ -303,14 +312,70 @@ struct BackgroundValidationTests {
     try paired.materialise(commit: first)
     for next in [second, first] {
       let products = outputs.map { cache.appending(path: "\($0)/Build/Products/Old.bundle") }
-      for product in products {
-        try files.createDirectory(at: product, withIntermediateDirectories: true)
+      for directory in products + dependencies.map({ cache.appending(path: $0) }) {
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+      }
+      for scratch in outputs where scratch.hasPrefix("swiftpm") {
+        try Data().write(to: cache.appending(path: "\(scratch)/workspace-state.json"))
       }
       try paired.materialise(commit: next)
       for product in products {
         #expect(files.fileExists(atPath: product.path) == false)
       }
+      for dependency in dependencies {
+        #expect(files.fileExists(atPath: cache.appending(path: dependency).path), "\(dependency)")
+      }
     }
+  }
+
+  /// Deleting source or ordinary documentation keeps warm products; deleting a possible resource does not.
+  @Test(arguments: [("Old.swift", false), ("Docs/Old.md", false), ("Sources/One/Resources/Old.md", true), ("Old.json", true), ("Kit/Package.swift", true)])
+  func onlyRemovedResourcesClearProducts(path: String, clears: Bool) throws {
+    let root = try makeRepo()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
+    let file = root.appending(path: path)
+    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: file)
+    let before = try commitAll(in: root)
+    try FileManager.default.removeItem(at: file)
+    let after = try commitAll(in: root)
+
+    try paired.materialise(commit: before)
+    let product = URL(fileURLWithPath: paired.path).appending(path: ".build/agt/DerivedData/Build/Products/App")
+    try FileManager.default.createDirectory(at: product, withIntermediateDirectories: true)
+    try paired.materialise(commit: after)
+    #expect(FileManager.default.fileExists(atPath: product.path) != clears)
+  }
+
+  /// A resource that leaves a submodule only shows in the parent as a new submodule commit.
+  @Test func submoduleResourceMovesClearProducts() throws {
+    let (root, remote) = try makeRepoWithSubmodule()
+    defer {
+      try? FileManager.default.removeItem(at: root)
+      try? FileManager.default.removeItem(at: remote)
+    }
+    let sub = root.appending(path: "Sub")
+    let paired = ValidationCheckout(source: ValidationProcess(workingDirectory: root.path))
+    let start = try commitAll(in: root)
+
+    try "let b = 1\n".write(to: sub.appending(path: "New.swift"), atomically: true, encoding: .utf8)
+    _ = try commitAll(in: sub)
+    let edited = try commitAll(in: root)
+    #expect(!paired.mayRemoveResources(from: start, to: edited))
+
+    try FileManager.default.createDirectory(at: sub.appending(path: "Two"), withIntermediateDirectories: true)
+    _ = try git(["mv", "file.txt", "Two/file.txt"], in: sub)
+    _ = try commitAll(in: sub)
+    let moved = try commitAll(in: root)
+    #expect(paired.mayRemoveResources(from: edited, to: moved))
+    #expect(paired.mayRemoveResources(from: moved, to: edited))
+
+    // A commit this checkout does not have cannot be compared, so assume the worst.
+    _ = try git(["update-index", "--cacheinfo", "160000,\(String(repeating: "1", count: 40)),Sub"], in: root)
+    _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Unknown"], in: root)
+    let unknown = try git(["rev-parse", "HEAD"], in: root).trimmingCharacters(in: .newlines)
+    #expect(paired.mayRemoveResources(from: moved, to: unknown))
   }
 
   @Test func pairedCheckoutReusesBuildsAndTestsThePinnedCommit() throws {
@@ -462,6 +527,13 @@ struct BackgroundValidationTests {
     _ = try git(["add", "."], in: url)
     _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "Initial"], in: url)
     return url
+  }
+
+  /// Commits everything in a repository, even when nothing changed, and returns the new commit.
+  private func commitAll(in directory: URL) throws -> String {
+    _ = try git(["add", "--all"], in: directory)
+    _ = try git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "Change"], in: directory)
+    return try git(["rev-parse", "HEAD"], in: directory).trimmingCharacters(in: .newlines)
   }
 
   /// Runs a git command in a directory and returns its output.
