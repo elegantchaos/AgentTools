@@ -38,11 +38,38 @@ enum XcodeSchemes {
 
   /// Returns the paths of a workspace's members, such as projects and packages: absolute, or relative to the
   /// workspace's directory.
+  ///
+  /// Members in groups are included; the groups themselves are not, as Xcode does not open a group as a package.
   static func memberPaths(fromWorkspaceData contents: String) -> [String] {
-    guard let regex = try? NSRegularExpression(pattern: #"location = "(?:group|container|absolute):([^"]*)""#) else { return [] }
-    let range = NSRange(contents.startIndex..., in: contents)
-    return regex.matches(in: contents, range: range).compactMap { match in
-      Range(match.range(at: 1), in: contents).map { String(contents[$0]) }
+    guard let workspace = try? XMLDocument(xmlString: contents).rootElement() else { return [] }
+    return memberPaths(in: workspace, group: "")
+  }
+
+  /// Returns the paths of the members in a workspace or group `element`, whose own path is `group`.
+  private static func memberPaths(in element: XMLElement, group: String) -> [String] {
+    (element.children ?? []).flatMap { child -> [String] in
+      guard let child = child as? XMLElement, let location = child.attribute(forName: "location")?.stringValue,
+        let path = path(forLocation: location, in: group)
+      else { return [] }
+      switch child.name {
+        case "FileRef": return [path]
+        case "Group": return memberPaths(in: child, group: path)
+        default: return []
+      }
+    }
+  }
+
+  /// Returns the path of a workspace `location`: absolute, or relative to the workspace's directory. A `group:` location
+  /// is relative to the path of the `group` that contains it. Returns `nil` for kinds that do not name a member.
+  private static func path(forLocation location: String, in group: String) -> String? {
+    let parts = location.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+    guard parts.count == 2 else { return nil }
+    switch parts[0] {
+      case "container", "absolute": return parts[1]
+      case "group":
+        let isNested = !group.isEmpty && !parts[1].hasPrefix("/")
+        return isNested ? "\(group)/\(parts[1])" : parts[1]
+      default: return nil
     }
   }
 }

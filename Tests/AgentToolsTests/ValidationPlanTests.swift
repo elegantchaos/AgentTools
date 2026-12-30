@@ -252,6 +252,91 @@ struct ValidationPlanTests {
     #expect(steps[4].skipped)
   }
 
+  /// Only Apple platforms that validation knows count as declared, whatever else a manifest lists.
+  @Test(arguments: [
+    (#"[{"name": "macos", "version": "26.5"}]"#, [ApplePlatform.macOS]),
+    (#"[{"name": "macos", "version": "26.0"}, {"name": "ios", "version": "26.0"}, {"name": "maccatalyst", "version": "26.0"}, {"name": "watchos", "version": "26.0"}]"#, [.macOS, .iOS, .watchOS]),
+    (#"[{"name": "Ubuntu", "version": "22.04"}]"#, []),
+    ("[]", []),
+  ])
+  func declaredPlatformsDecodeFromPackageDescriptions(platforms: String, expected: [ApplePlatform]) throws {
+    let json = #"{"name": "Kit", "targets": [], "platforms": \#(platforms)}"#
+    let description = try JSONDecoder().decode(SwiftPackageDescription.self, from: Data(json.utf8))
+    #expect(description.declaredPlatforms == expected)
+  }
+
+  /// A description with no platform list still decodes.
+  @Test func packageDescriptionsWithoutPlatformsDeclareNone() throws {
+    let description = try JSONDecoder().decode(SwiftPackageDescription.self, from: Data(#"{"name": "Kit", "targets": []}"#.utf8))
+    #expect(description.declaredPlatforms.isEmpty)
+  }
+
+  /// A package that declares platforms is tested only on those, however it is run, and the plan says what it left out.
+  @Test func packagesAreTestedOnlyOnThePlatformsTheyDeclare() {
+    let project = ValidationProject(
+      container: ["-workspace", "/repo/App.xcworkspace"],
+      productSchemes: ["App"],
+      schemesWithTests: [],
+      buildPlatforms: [.macOS],
+      testPlatforms: [.macOS, .iOS],
+      testDestinations: [.macOS: "platform=macOS", .iOS: "platform=iOS Simulator,name=iPhone,OS=27.0"],
+      packages: [
+        LocalPackage(directory: "/repo/Dependencies/Any", name: "Any", hasTests: true, scheme: nil, submodule: nil, submoduleChanged: false, packageScheme: "Any"),
+        LocalPackage(directory: "/repo/Dependencies/Tool", name: "Tool", hasTests: true, scheme: nil, submodule: nil, submoduleChanged: false, packageScheme: "Tool", platforms: [.macOS]),
+        LocalPackage(directory: "/repo/Dependencies/Shared", name: "Shared", hasTests: true, scheme: "Shared", submodule: nil, submoduleChanged: false, platforms: [.macOS]),
+        LocalPackage(directory: "/repo/Dependencies/Touch", name: "Touch", hasTests: true, scheme: nil, submodule: nil, submoduleChanged: false, packageScheme: "Touch", platforms: [.iOS, .watchOS]),
+      ]
+    )
+
+    let steps = ValidationPlan.steps(
+      for: project,
+      testSubmodules: .changed,
+      excludedPackages: [],
+      paths: ValidationPaths(repoPath: "/repo"),
+      sandbox: EnclosingSandbox(isNested: false),
+      disableSwiftPMSandbox: false,
+      quiet: true
+    )
+
+    #expect(
+      steps.filter { !$0.skipped }.map(\.summary) == [
+        "build App (macOS)", "test Shared (macOS)", "test Any (macOS)", "test Tool (macOS)", "test Any (iOS)", "test Touch (iOS)",
+      ]
+    )
+    #expect(
+      steps.filter(\.skipped).map(\.summary) == [
+        "test Touch (macOS) (the package declares only iOS, watchOS)",
+        "test Tool (iOS) (the package declares only macOS)",
+        "test Shared (iOS) (the package declares only macOS)",
+      ]
+    )
+  }
+
+  /// A product scheme runs on every configured platform, so its own package is not reported as skipped there.
+  @Test func productSchemesIgnoreTheirPackagesDeclaredPlatforms() {
+    let project = ValidationProject(
+      container: [],
+      productSchemes: ["Tool"],
+      schemesWithTests: ["Tool"],
+      buildPlatforms: [.iOS],
+      testPlatforms: [.iOS],
+      testDestinations: [.iOS: "platform=iOS Simulator,name=iPhone,OS=27.0"],
+      packages: [LocalPackage(directory: "/repo", name: "Tool", hasTests: true, scheme: "Tool", submodule: nil, submoduleChanged: false, platforms: [.macOS])]
+    )
+
+    let steps = ValidationPlan.steps(
+      for: project,
+      testSubmodules: .changed,
+      excludedPackages: [],
+      paths: ValidationPaths(repoPath: "/repo"),
+      sandbox: EnclosingSandbox(isNested: false),
+      disableSwiftPMSandbox: false,
+      quiet: true
+    )
+
+    #expect(steps.map(\.summary) == ["build Tool (iOS)", "test Tool (iOS)"])
+  }
+
   @Test func localPackageReferencesComeFromProjectsAndWorkspaces() {
     let project = """
       2247C4EC2F91215F00B04B6D /* XCLocalSwiftPackageReference "Dependencies/ClockSyncKit" */ = {
@@ -298,6 +383,32 @@ struct ValidationPlanTests {
     #expect(
       ValidationPlan.packageSummaries(for: project, testSubmodules: .never, excludedPackages: [], repoPath: "/repo")
         .contains("Dependencies/Slack: not tested, in a submodule, and testSubmodules is never")
+    )
+  }
+
+  /// A `group:` path is relative to the groups around it, and a `container:` path always to the workspace.
+  @Test func workspaceMembersInGroupsAreRelativeToTheirGroup() {
+    let workspace = """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <Workspace version = "1.0">
+        <FileRef location = "group:App.xcodeproj"></FileRef>
+        <Group location = "group:Dependencies" name = "Packages">
+          <FileRef location = "group:Core"></FileRef>
+          <Group location = "group:Shared">
+            <FileRef location = "group:Kit"></FileRef>
+            <FileRef location = "container:Tools/Lint"></FileRef>
+            <FileRef location = "absolute:/Other/Package"></FileRef>
+          </Group>
+        </Group>
+        <Group location = "container:" name = "Examples">
+          <FileRef location = "group:Extras/Example.xcodeproj"></FileRef>
+        </Group>
+      </Workspace>
+      """
+    #expect(
+      XcodeSchemes.memberPaths(fromWorkspaceData: workspace) == [
+        "App.xcodeproj", "Dependencies/Core", "Dependencies/Shared/Kit", "Tools/Lint", "/Other/Package", "Extras/Example.xcodeproj",
+      ]
     )
   }
 

@@ -503,7 +503,8 @@ final class ValidationTool {
           },
           submodule: submodule,
           submoduleChanged: submoduleChanged,
-          testTargets: testTargets
+          testTargets: testTargets,
+          platforms: description.declaredPlatforms
         )
       )
     }
@@ -583,7 +584,9 @@ final class ValidationTool {
 
     if needsSimulators {
       for index in packages.indices where packages[index].inProduct && packages[index].hasTests && packages[index].scheme == nil && packages[index].coveredBy == nil {
-        guard let description = descriptions[packages[index].directory] else { continue }
+        guard testPlatforms.contains(where: { $0 != .macOS && packages[index].supports($0) }),
+          let description = descriptions[packages[index].directory]
+        else { continue }
         let packageSchemes = try listSchemes([], in: packages[index].directory)
         packages[index].packageScheme = LocalPackage.scheme(for: description, in: packageSchemes)
       }

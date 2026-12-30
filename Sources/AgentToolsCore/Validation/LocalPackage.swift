@@ -26,9 +26,19 @@ struct LocalPackage: Equatable {
   var packageScheme: String?
   /// The names of the package's test targets.
   var testTargets: [String] = []
+  /// The platforms the package's manifest declares, or none when it leaves them open.
+  var platforms: [ApplePlatform] = []
   /// The product scheme that already runs all of the package's tests, so the package needs no test step of its own, or
   /// `nil` when none does.
   var coveredBy: String?
+
+  /// Returns whether to test the package on `platform`: its manifest declares that platform, or declares none.
+  ///
+  /// SwiftPM gives an undeclared platform a default minimum version, so a package that needs a newer one, or that is
+  /// meant for other platforms only, does not build there.
+  func supports(_ platform: ApplePlatform) -> Bool {
+    platforms.isEmpty || platforms.contains(platform)
+  }
 
   /// Returns the package's scheme among `schemes`: its all-targets scheme when there is one, otherwise the scheme of
   /// one of its products, or of the package name.

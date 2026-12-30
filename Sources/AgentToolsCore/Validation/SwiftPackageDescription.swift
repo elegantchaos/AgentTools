@@ -11,6 +11,12 @@ struct SwiftPackageDescription: Codable {
     let name: String
   }
 
+  /// A platform the package's manifest sets a minimum version for.
+  struct Platform: Codable {
+    /// The platform name, such as `macos` or `ios`.
+    let name: String
+  }
+
   /// Minimal dependency metadata.
   struct Dependency: Codable {
     /// The dependency kind, such as `fileSystem` for a local path dependency.
@@ -45,27 +51,36 @@ struct SwiftPackageDescription: Codable {
   let targets: [Target]
   /// Packages the package depends on.
   let dependencies: [Dependency]
+  /// Platforms the package's manifest lists.
+  let platforms: [Platform]
 
   /// Creates a description from its parts.
-  init(name: String = "", products: [Product] = [], targets: [Target], dependencies: [Dependency] = []) {
+  init(name: String = "", products: [Product] = [], targets: [Target], dependencies: [Dependency] = [], platforms: [Platform] = []) {
     self.name = name
     self.products = products
     self.targets = targets
     self.dependencies = dependencies
+    self.platforms = platforms
   }
 
-  /// Decodes a description, treating a missing name, product list, or dependency list as empty.
+  /// Decodes a description, treating a missing name, product list, dependency list, or platform list as empty.
   init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
     products = try container.decodeIfPresent([Product].self, forKey: .products) ?? []
     targets = try container.decode([Target].self, forKey: .targets)
     dependencies = try container.decodeIfPresent([Dependency].self, forKey: .dependencies) ?? []
+    platforms = try container.decodeIfPresent([Platform].self, forKey: .platforms) ?? []
   }
 
   /// The directories of the package's local path dependencies.
   var localDependencyPaths: [String] {
     dependencies.compactMap { $0.type == "fileSystem" ? $0.path : nil }
+  }
+
+  /// The platforms in the package's manifest that validation can test on, or none when it lists none of them.
+  var declaredPlatforms: [ApplePlatform] {
+    platforms.compactMap { ApplePlatform(name: $0.name) }
   }
 
   /// Whether the package defines at least one test target.
