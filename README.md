@@ -262,7 +262,7 @@ Worktree creation handles Git setup; runtime integration is separate. A desktop 
 - *Fast feedback first.* Build errors should surface as early as possible, so validation starts at the smallest useful scope: the affected module, built for the host platform.
 - *Complete coverage after.* A change can also break another platform, an integration between modules, or a test. Full validation builds the whole product for every platform it supports and runs all of its tests.
 
-Formatting and linting are separate from validation. `agt format` formats tracked and untracked Swift files in place, then lints them and reports findings without failing. Swift files inside a `Resources` directory under `Tests` are treated as fixtures and skipped. Files can opt out with a `// swift-format-ignore-file` comment, and files or directories with `format.exclude`. When installed on `PATH`, `actionlint` also checks `.github/workflows/*.yml` and `.yaml` files, even in repositories without Swift files. A missing tool is reported as skipped. Use `agt format --check` to check without editing files and fail on findings.
+Formatting and linting are separate from validation. `agt format` formats tracked and untracked Swift files in place, then lints them and fails on any finding that formatting did not fix. Swift files inside a `Resources` directory under `Tests` are treated as fixtures and skipped. Files can opt out with a `// swift-format-ignore-file` comment, and files or directories with `format.exclude`. When installed on `PATH`, `actionlint` also checks `.github/workflows/*.yml` and `.yaml` files, even in repositories without Swift files, and its findings fail too. A missing tool is reported as skipped. Use `agt format --check` to check without editing files.
 
 ```shell
 agt format
@@ -359,6 +359,14 @@ agt validate --plan
 ```
 
 Each run finishes with a PASS/FAIL/SKIP summary, and STOP for a step interrupted because a newer validation replaced this one. A step is marked `[warnings]` when a compiler or build tool reported a warning. Terminal output is shaped with `--output filtered|quiet|raw` (`filtered` is the default).
+
+Warnings in the repository's own code fail the step, even when the build or tests succeed. That covers any warning about a file in the checkout, the settings of one of its Xcode projects, or one of its packages. Code in submodules counts. These do not fail:
+
+- **Dependencies:** warnings about packages that the build fetched.
+- **Exceptions:** a warning group that the package target's own settings allow, such as `.treatWarning("DeprecatedDeclaration", as: .warning)`. The run names the target and group it allowed. Exceptions in Xcode targets' settings are not recognised.
+- **Other text:** warnings that name no file, project or package, such as the linker's, and anything that running tests print. These still mark the step `[warnings]`, so it saves no pass to reuse.
+
+Compilers report a warning only when they compile the file, so a second build would look clean. When a build leaves warnings to fix, the next validation discards the build products and starts from scratch. It keeps the dependencies already downloaded. Builds by `agt build` and `agt run` do not fail on warnings, but validation takes them into account. The first validation after upgrading from 4.10 or earlier also starts from scratch, since those versions did not record warnings.
 
 Validation writes its build products and per-step logs under `.build/agt/` in the repository, so it never shares a build directory with an IDE or with your own builds. Downloads use SwiftPM's and Xcode's standard caches, so they are shared.
 

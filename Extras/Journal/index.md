@@ -1,5 +1,6 @@
 # Development Journal
 
+- [2026-12-30 Fail on Lint Findings and Warnings](2026-12-30-strict-findings.md) — `agt format` fails on any finding, `agt validate` fails on warnings in our own code, and reused build products can no longer hide them.
 - [2026-12-30 Package Platforms and Workspace Groups](2026-12-30-package-platforms.md) — Separate package tests follow the platforms a manifest declares, and packages inside workspace groups count as members.
 - [2026-12-28 Automatic Validation Baselines](2026-12-28-automatic-baseline.md) — Fetch upstream main and pin the comparison without moving a checkout.
 - [2026-12-28 OpenCode Skills](2026-12-28-opencode-skills.md) — `agt refresh` links the shared plugins' skills into OpenCode as `plugin:skill`, and removes links to retired ones.
