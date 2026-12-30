@@ -20,10 +20,11 @@ struct FormatTests {
     }
     let excluded = [".github/workflows/excluded.yml"]
     #expect(try FormatTool.workflowFiles(repoPath: repo.path, excluding: excluded) == [".github/workflows/test.yaml", ".github/workflows/test.yml"])
-    let strict = FormatTool(repoPath: repo.path, check: true, excluded: excluded, outputMode: .filtered)
-    try strict.run(actionlint: nil)
-    #expect(throws: ToolError.self) { try strict.run(actionlint: "/usr/bin/false") }
-    try FormatTool(repoPath: repo.path, check: false, excluded: excluded, outputMode: .filtered).run(actionlint: "/usr/bin/false")
+    for check in [true, false] {
+      let tool = FormatTool(repoPath: repo.path, check: check, excluded: excluded, outputMode: .filtered)
+      try tool.run(actionlint: nil)
+      #expect(throws: ToolError.self, "actionlint reports findings with status 1") { try tool.run(actionlint: "/usr/bin/false") }
+    }
   }
 
   @Test func selectsTrackedAndUntrackedSwiftFiles() throws {
@@ -85,12 +86,9 @@ struct FormatTests {
     )
   }
 
-  @Test(arguments: [
-    (false, ["swift", "format", "lint", "--parallel", "A.swift"]),
-    (true, ["swift", "format", "lint", "--parallel", "--strict", "A.swift"]),
-  ])
-  func lintIsStrictOnlyWhenChecking(strict: Bool, expected: [String]) {
-    #expect(FormatTool.lintArguments(["A.swift"], strict: strict) == expected)
+  /// Without `--strict`, swift-format reports most findings as warnings and exits successfully.
+  @Test func lintFailsOnFindings() {
+    #expect(FormatTool.lintArguments(["A.swift"]) == ["swift", "format", "lint", "--parallel", "--strict", "A.swift"])
   }
 
   @Test func checkDefaultsToOff() throws {

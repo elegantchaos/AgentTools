@@ -9,7 +9,7 @@ import Foundation
 struct FormatTool {
   /// Repository root that formatting runs in.
   let repoPath: String
-  /// Whether to lint strictly without modifying files.
+  /// Whether to lint without modifying files.
   let check: Bool
   /// Repository-relative files and directories to leave alone.
   let excluded: [String]
@@ -60,12 +60,12 @@ struct FormatTool {
     ["swift", "format", "--in-place", "--parallel"] + files
   }
 
-  /// Returns the `swift format lint` arguments, treating findings as errors when `strict`.
-  static func lintArguments(_ files: [String], strict: Bool) -> [String] {
-    ["swift", "format", "lint", "--parallel"] + (strict ? ["--strict"] : []) + files
+  /// Returns the `swift format lint` arguments. `--strict` makes every finding an error.
+  static func lintArguments(_ files: [String]) -> [String] {
+    ["swift", "format", "lint", "--parallel", "--strict"] + files
   }
 
-  /// Formats then lints, or only lints strictly when checking, printing a PASS/FAIL/SKIP summary.
+  /// Formats then lints, or only lints when checking, printing a PASS/FAIL/SKIP summary. Throws when any finding remains.
   func run(actionlint: String? = RuntimeCommandLocator.current.executableOnPath("actionlint")?.path) throws {
     guard FileManager.default.fileExists(atPath: "\(repoPath)/.git") else {
       throw ToolError("\(repoPath) is not the root of a git working tree.")
@@ -81,9 +81,8 @@ struct FormatTool {
         let result = try runner.process.capture([actionlint, "-oneline"] + workflows)
         print(result.stdout, terminator: "")
         FileHandle.standardError.write(Data(result.stderr.utf8))
-        let findings = result.status == 1
-        let failed = result.status != 0 && (check || !findings)
-        runner.record("lint GitHub workflows", status: failed ? .fail : .pass, warningsPresent: findings)
+        let failed = result.status != 0
+        runner.record("lint GitHub workflows", status: failed ? .fail : .pass)
         if failed { throw ToolError("actionlint exited with status \(result.status)") }
       } else {
         runner.record("lint GitHub workflows (actionlint unavailable)", status: .skip)
@@ -116,8 +115,8 @@ struct FormatTool {
     try runner.run(
       title: "Lint \(files.count) Swift files",
       summary: "lint Swift files",
-      arguments: Self.lintArguments(files, strict: check),
-      display: Self.lintArguments(["<\(files.count) files>"], strict: check),
+      arguments: Self.lintArguments(files),
+      display: Self.lintArguments(["<\(files.count) files>"]),
       logPath: lintLog
     )
   }
