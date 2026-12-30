@@ -27,13 +27,19 @@ struct ValidationPaths {
   var backgroundDirectory: String { "\(root)/background" }
   /// Advisory lock and diagnostic metadata, preserved through cleaning.
   var lockPath: String { "\(root)/lock" }
+  /// Holds the `ProductRecord` for the build products.
+  private var productRecordPath: String { "\(root)/products.json" }
 
   /// The file in which SwiftPM records the dependencies a build directory has checked out.
   private static let swiftPMState = "workspace-state.json"
 
+  /// Directories in `root` that hold build products and intermediates.
+  private static let productDirectories = ["DerivedData", "root", "packages", "swiftpm"]
+
   /// Resolves the locations for a repository, optionally clearing previous output, and creates them.
   ///
-  /// Clearing keeps background validation's state/output and the operation lock's existing inode.
+  /// Clearing keeps background validation's state/output and the operation lock's existing inode. A checkout with no build
+  /// products yet has none that could hide a warning, so its products are recorded as checked.
   static func prepare(repoPath: String, clean: Bool) throws -> ValidationPaths {
     let paths = ValidationPaths(repoPath: repoPath)
     let fileManager = FileManager.default
@@ -43,9 +49,11 @@ struct ValidationPaths {
         try? fileManager.removeItem(atPath: "\(paths.root)/\(item)")
       }
     }
+    let isEmpty = !productDirectories.contains { fileManager.fileExists(atPath: "\(paths.root)/\($0)") }
     for directory in [paths.logRoot, paths.derivedDataPath] {
       try fileManager.createDirectory(atPath: directory, withIntermediateDirectories: true)
     }
+    if isEmpty { try paths.save(.checked) }
     return paths
   }
 
@@ -53,7 +61,7 @@ struct ValidationPaths {
   ///
   /// Only recognised dependency state is kept, so a kind of build output this does not know about cannot survive.
   func discardProducts() throws {
-    for name in ["DerivedData", "root", "packages", "swiftpm"] {
+    for name in Self.productDirectories {
       let directory = "\(root)/\(name)"
       if FileManager.default.fileExists(atPath: directory) {
         try Self.discardProducts(in: directory)
@@ -94,6 +102,16 @@ struct ValidationPaths {
     return kept
   }
 
+  /// What is known about the warnings of the builds that made the products, or `nil` when nothing is.
+  var productRecord: ProductRecord? {
+    FileManager.default.contents(atPath: productRecordPath).flatMap { try? JSONDecoder().decode(ProductRecord.self, from: $0) }
+  }
+
+  /// Records what is known about the build products.
+  func save(_ record: ProductRecord) throws {
+    try JSONEncoder().encode(record).write(to: URL(filePath: productRecordPath), options: .atomic)
+  }
+
   /// Returns the private SwiftPM build directory for a package, keeping the root package apart from nested ones.
   func swiftPMScratchPath(forPackage packageDir: String) -> String {
     "\(root)/swiftpm/\(packageLocation(packageDir))"
@@ -106,11 +124,15 @@ struct ValidationPaths {
 
   /// Returns `root` for the root package, or `packages/` followed by the package's repository-relative path.
   private func packageLocation(_ packageDir: String) -> String {
-    let repo = Self.canonical(repoPath)
-    let package = Self.canonical(packageDir)
-    guard package != repo else { return "root" }
-    let relative = package.hasPrefix("\(repo)/") ? String(package.dropFirst(repo.count + 1)) : package
-    return "packages/\(relative)"
+    guard Self.canonical(packageDir) != Self.canonical(repoPath) else { return "root" }
+    return "packages/\(Self.path(packageDir, relativeTo: repoPath) ?? Self.canonical(packageDir))"
+  }
+
+  /// Returns the path of something inside `directory` relative to it, or `nil` when `path` is elsewhere.
+  static func path(_ path: String, relativeTo directory: String) -> String? {
+    let path = canonical(path)
+    let prefix = canonical(directory) + "/"
+    return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : nil
   }
 
   /// Returns a path with macOS's `/private` prefix removed from `/private/var`, `/private/tmp`, and `/private/etc`,
@@ -125,5 +147,17 @@ struct ValidationPaths {
   /// Returns the log file path for a step, using a filesystem-safe form of its name.
   func logPath(_ name: String) -> String {
     "\(logRoot)/\(name.replacingOccurrences(of: "[^A-Za-z0-9]+", with: "_", options: .regularExpression)).log"
+  }
+}
+
+extension ValidationPaths {
+  /// Whether the builds that made the products printed warnings that a later build, reusing them, would not repeat.
+  enum ProductRecord: Codable, Equatable {
+    /// Every build finished, and none left a warning that needs fixing.
+    case checked
+    /// A build left a warning that needs fixing.
+    case warned
+    /// A build that writes to `log` is running, or was killed.
+    case building(log: String)
   }
 }

@@ -359,6 +359,18 @@ final class ValidationTool {
     let workspace = ValidationDiscovery.workspace(override: config.workspaceOverride, repoPath: repoPath)
     let project = ValidationDiscovery.project(override: config.projectOverride, repoPath: repoPath)
 
+    if !config.planOnly {
+      let gate = WarningGate(
+        paths: paths,
+        check: WarningCheck(repoPath: repoPath, packageDirs: packageDirs) { [unowned self] in try warningExceptions($0, paths: paths) },
+        failsSteps: true
+      )
+      if try gate.discardProductsHidingWarnings() {
+        print("Building from scratch: earlier build products could hide warnings, which compilers do not repeat.")
+      }
+      runner.warnings = gate
+    }
+
     let container = workspace.map { ["-workspace", $0] } ?? project.map { ["-project", $0] } ?? []
     if snapshot != nil, config.full {
       try ValidationDiscovery.checkLocalPackages(container: container, repoPath: repoPath)
@@ -874,6 +886,13 @@ final class ValidationTool {
     }
     print("Created simulator \(device.name) (\(device.deviceTypeName), \(device.runtimeName)) for \(platform.rawValue) tests.")
     return true
+  }
+
+  /// Reads the warning groups that a package's targets allow.
+  private func warningExceptions(_ packageDir: String, paths: ValidationPaths) throws -> [WarningException] {
+    let result = try process.capture(swiftPMCommand(["package"], packageDir: packageDir, paths: paths) + ["dump-package"])
+    guard result.status == 0 else { throw ToolError("Failed to read the settings of the Swift package at \(packageDir):\n\(result.stderr)") }
+    return try WarningException.all(manifest: Data(result.stdout.utf8), description: describePackage(packageDir, paths: paths), packageDir: packageDir)
   }
 
   /// Reads a package's targets and products with `swift package describe`.
