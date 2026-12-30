@@ -28,5 +28,6 @@ Exceptions in Xcode targets' settings are not recognised. The output does not na
 - A throwaway package last built by 4.10, with its warnings already hidden: the first run failed and named them, and so did a second with nothing changed. After a fix, it passed.
 - A target that allows deprecations passed, with the exception reported. The same warning in another target failed.
 - An Xcode project, with a deprecated call and an old build setting: `agt build` passed and gave its product, and the validation after it failed on both. The committed full run did the same, then passed and was reused once fixed.
+- The macOS apps of Bookish and one other project built from scratch without a warning, and neither had a lint finding. Their tests and simulator builds were not tried.
 - `agt` killed while tests ran, with a warning in the test file: the next run found it. Killed without warnings, the products were kept.
 - This change's own first draft: the new version failed on a warning in its tests and 4.10 passed it. 4.10 also passed a lint finding.
