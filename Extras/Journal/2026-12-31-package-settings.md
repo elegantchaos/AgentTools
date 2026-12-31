@@ -6,7 +6,7 @@ No source needed changing.
 
 ## Why It Matters Here
 
-The release workflow runs SwiftPM directly, so rules that only `agt validate` enforces do not protect this package there. A deprecated call added to a test now fails `swift build --build-tests`.
+The release workflow runs SwiftPM directly, so rules that only `agt validate` enforces do not protect this package there. The [review of PR 45](../Reviews/PR45%20Review%202026-12-31.md) pointed this out (F19), and this change closes that finding. A deprecated call added to a test now fails `swift build --build-tests`.
 
 ## Where Commands Run
 
@@ -17,3 +17,7 @@ This depends on how ArgumentParser is built. If it turns the feature on, command
 ## Cost
 
 Mint builds `agt` from source as the root package, so warnings are errors there too. A later Swift version that adds a warning could stop `agt` installing until the cause is fixed. Installing needs Swift 6.4 or later.
+
+## Records
+
+The roadmap and the journal index had fallen behind. The roadmap now lists what is merged and waiting for a release, and the draft decision on `agt script` (0005), which was missing. Nine index lines described finished work as proposed, open or being prepared, and now say how it ended.
