@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 
 import PackageDescription
 
@@ -48,3 +48,12 @@ let package = Package(
     ),
   ]
 )
+
+// Every target uses the settings that the shared Swift guidance asks for.
+for target in package.targets where [.regular, .executable, .test, .macro].contains(target.type) {
+  target.swiftSettings =
+    [
+      .enableUpcomingFeature("ApproachableConcurrency"),
+      .treatAllWarnings(as: .error),
+    ] + (target.swiftSettings ?? [])
+}

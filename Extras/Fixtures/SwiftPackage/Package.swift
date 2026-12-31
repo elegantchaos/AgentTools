@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 
 import PackageDescription
 
@@ -16,3 +16,11 @@ let package = Package(
     .testTarget(name: "GreetingTests", dependencies: ["Greeting"]),
   ]
 )
+
+for target in package.targets where [.regular, .executable, .test, .macro].contains(target.type) {
+  target.swiftSettings =
+    [
+      .enableUpcomingFeature("ApproachableConcurrency"),
+      .treatAllWarnings(as: .error),
+    ] + (target.swiftSettings ?? [])
+}
