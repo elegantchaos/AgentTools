@@ -40,14 +40,18 @@ struct BackgroundStatus: Codable, Equatable {
   /// Whether the worker ran the complete configured scope.
   var full = true
 
+  /// The version of `agt` that ran the validation. Records from before 4.11 have none.
+  var tool: String? = ToolVersion.current
+
   /// Returns `true` when the validation holding `token` is running and still owns this record.
   func isOwned(byToken token: String) -> Bool {
     state == .running && self.token == token
   }
 
-  /// Returns `true` when this is a pass for the working tree with `currentCommit`.
+  /// Returns `true` when this is a pass for the working tree with `currentCommit`, by this version of `agt`. Another
+  /// version may have passed something that now fails.
   func isCurrentPass(currentCommit: String?) -> Bool {
-    state == .passed && commit == currentCommit
+    state == .passed && commit == currentCommit && tool == ToolVersion.current
   }
 
   /// Returns why waiting for this result fails for `currentCommit`, or `nil` when it satisfies the wait.
@@ -57,7 +61,9 @@ struct BackgroundStatus: Codable, Equatable {
       return "Change-scoped validation found nothing to build or test for the current commit, so there is no pass. Use --full for complete coverage."
     }
     guard isCurrentPass(currentCommit: currentCommit) else {
-      return "Background validation did not pass for the current clean commit."
+      return state == .passed && commit == currentCommit
+        ? "Background validation passed for the current commit, but with another version of agt. Run it again."
+        : "Background validation did not pass for the current clean commit."
     }
     if requireFull, !full {
       return "Only change-scoped validation passed for the current commit; --full requires a full pass."

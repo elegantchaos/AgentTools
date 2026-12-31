@@ -28,9 +28,15 @@ enum ValidationOutput {
   /// Maximum number of diagnostic lines reported for a failed step.
   private static let maximumFailureLines = 8
 
+  /// Removes the terminal colours and links that SwiftPM adds to compiler diagnostics even when its output is a pipe.
+  static func plainText(_ output: String) -> String {
+    guard output.contains("\u{1B}") else { return output }
+    return output.replacing(/\x1B(?:\[[0-?]*[ -\/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\))/, with: "")
+  }
+
   /// Returns the trimmed line when filtered mode should show it, or `nil` to hide it.
   static func filteredLine(_ line: String) -> String? {
-    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = plainText(line).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return nil }
 
     if suppressedPatterns.contains(where: { trimmed.localizedCaseInsensitiveContains($0) }) {
@@ -62,6 +68,7 @@ enum ValidationOutput {
 
   /// Extracts the first error block, with its leading notes and warnings, from failed step output.
   static func failureDiagnostics(_ output: String) -> [String] {
+    let output = plainText(output)
     let preparationAdvice = dependencyPreparationAdvice(output)
     let lines = output.split(whereSeparator: \.isNewline).map(String.init)
 

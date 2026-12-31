@@ -28,14 +28,9 @@ struct ValidationCheckout {
 
   /// Ensures the state directory stays within the development checkout.
   func checkLocation() throws {
-    guard Self.resolved(directory) == Self.resolved(source.workingDirectory) + "/.build/agt-validation" else {
+    guard ValidationPaths.resolved(directory) == ValidationPaths.resolved(source.workingDirectory) + "/.build/agt-validation" else {
       throw ToolError("Validation state must not be redirected by a symbolic link: \(directory)")
     }
-  }
-
-  /// Resolves symbolic links and canonicalises `/private`, which Foundation strips only from paths that exist.
-  private static func resolved(_ path: String) -> String {
-    ValidationPaths.canonical(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
   }
 
   /// Creates or resets the owned checkout. The caller holds the operation lock.
@@ -45,7 +40,7 @@ struct ValidationCheckout {
     let marker = URL(fileURLWithPath: "\(path).owner")
     let checkout = ValidationProcess(workingDirectory: path)
     let git = ValidationSnapshot.git
-    guard Self.resolved(path) == Self.resolved(directory) + "/" + checkoutName else {
+    guard ValidationPaths.resolved(path) == ValidationPaths.resolved(directory) + "/" + checkoutName else {
       throw ToolError("Refusing a validation checkout redirected by a symbolic link: \(path)")
     }
     if !files.fileExists(atPath: path) {
@@ -71,11 +66,7 @@ struct ValidationCheckout {
     }
     // Compare with the last checkout (even a plan or failed build) before resetting it, so an interrupted clean-up is retried.
     if mayRemoveResources(from: try git(["rev-parse", "HEAD"], checkout), to: commit) {
-      let paths = ValidationPaths(repoPath: path)
-      guard Self.resolved(paths.root) == Self.resolved(path) + "/.build/agt" else {
-        throw ToolError("Refusing to clean redirected validation products at \(paths.root).")
-      }
-      try paths.discardProducts()
+      try ValidationPaths(repoPath: path).discardProducts()
     }
     _ = try git(["reset", "--hard", commit], checkout)
     _ = try git(["clean", "-ffdx", "-e", "/.build/agt/"], checkout)
@@ -113,13 +104,13 @@ struct ValidationCheckout {
 
   /// Translates a source-relative override into the snapshot and refuses references outside it.
   func snapshotPath(_ value: String) throws -> String {
-    let sourcePath = Self.resolved(source.workingDirectory)
-    let input = Self.resolved(ValidationDiscovery.resolvePath(value, repoPath: sourcePath))
+    let sourcePath = ValidationPaths.resolved(source.workingDirectory)
+    let input = ValidationPaths.resolved(ValidationDiscovery.resolvePath(value, repoPath: sourcePath))
     guard input == sourcePath || input.hasPrefix(sourcePath + "/") else {
       throw ToolError("Validation path '\(value)' must be inside the validation snapshot.")
     }
-    let root = Self.resolved(path)
-    let mapped = Self.resolved(root + String(input.dropFirst(sourcePath.count)))
+    let root = ValidationPaths.resolved(path)
+    let mapped = ValidationPaths.resolved(root + String(input.dropFirst(sourcePath.count)))
     guard mapped == root || mapped.hasPrefix(root + "/") else {
       throw ToolError("Validation path '\(value)' must be inside the validation snapshot.")
     }

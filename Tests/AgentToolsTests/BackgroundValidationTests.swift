@@ -388,6 +388,19 @@ struct BackgroundValidationTests {
     #expect(runner.summaryLines == ["STOP sleep"])
   }
 
+  /// An older version may have passed with warnings that now fail, and earlier records do not name their version.
+  @Test func aPassFromAnotherVersionDoesNotSatisfyAWait() throws {
+    let current = BackgroundStatus(state: .passed, pid: 1, commit: "abc", started: .now)
+    #expect(current.waitFailure(currentCommit: "abc", requireFull: true) == nil)
+
+    var saved = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(current)) as? [String: Any])
+    for version in ["AgentTools v4.10.0.", nil] {
+      saved["tool"] = version
+      let status = try JSONDecoder().decode(BackgroundStatus.self, from: JSONSerialization.data(withJSONObject: saved))
+      #expect(status.waitFailure(currentCommit: "abc", requireFull: true) != nil)
+    }
+  }
+
   @Test func onlyTheTokenHolderOwnsARunningValidation() {
     var status = BackgroundStatus(state: .running, pid: 1, commit: "abc", started: .now, token: "mine")
     #expect(status.isOwned(byToken: "mine"))

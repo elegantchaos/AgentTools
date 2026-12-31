@@ -22,6 +22,8 @@ final class ValidationTool {
   private var sandbox = EnclosingSandbox(isNested: false)
   /// Discovery results saved between runs, loaded when validation starts.
   private var cache: DiscoveryCache?
+  /// What the compiler said about each package manifest read so far, by the package's canonical directory.
+  private var manifestOutput: [String: String] = [:]
   /// The paired checkout's saved passes, set for committed runs.
   private var passes: ValidationPassStore?
   /// Reasons already given for not reusing a saved pass, so that steps sharing one do not repeat it.
@@ -359,6 +361,10 @@ final class ValidationTool {
     let workspace = ValidationDiscovery.workspace(override: config.workspaceOverride, repoPath: repoPath)
     let project = ValidationDiscovery.project(override: config.projectOverride, repoPath: repoPath)
 
+    if !config.planOnly {
+      runner.warnings = WarningGate(paths: paths, process: process, disableSandbox: config.swiftPMDisableSandbox || sandbox.isNested, failsSteps: true)
+    }
+
     let container = workspace.map { ["-workspace", $0] } ?? project.map { ["-project", $0] } ?? []
     if snapshot != nil, config.full {
       try ValidationDiscovery.checkLocalPackages(container: container, repoPath: repoPath)
@@ -388,6 +394,7 @@ final class ValidationTool {
       }
       print("== Steps")
     }
+    try checkManifests(discovered.packages.map(\.directory), paths: paths)
     let steps = ValidationPlan.steps(
       for: discovered,
       testSubmodules: config.testSubmodules,
@@ -735,6 +742,9 @@ final class ValidationTool {
       )
       steps.append(PlannedStep(title: "Build \(name) for macOS", summary: "build \(name) (macOS)", arguments: arguments, logName: "fast_build_\(name)_macOS"))
     }
+    let usesProduct = !scope.productSources.isEmpty || !scope.unmatchedTargets.isEmpty
+    let used = scope.wholePackages + (scope.builds + scope.tests).map(\.packageDirectory) + (usesProduct ? ValidationDiscovery.referencedPackages(container: container) : [])
+    try checkManifests(used, paths: paths)
     for step in steps {
       try checkNotSuperseded()
       try runStep(step, paths: paths)
@@ -876,10 +886,30 @@ final class ValidationTool {
     return true
   }
 
-  /// Reads a package's targets and products with `swift package describe`.
+  /// Fails when the manifest of a package in `directories`, or of a package in this checkout that it depends on, has
+  /// warnings. Leaving a package out of the ones to validate does not excuse its manifest.
+  private func checkManifests(_ directories: [String], paths: ValidationPaths) throws {
+    guard !config.planOnly else { return }
+    var used: Set<String> = []
+    var pending = directories.map(ValidationPaths.canonical)
+    while let next = pending.popLast() {
+      let isOurs = next == ValidationPaths.canonical(repoPath) || ValidationPaths.path(next, relativeTo: repoPath) != nil
+      // A package that cannot be described has no warnings to give. The step that needs it reports what is wrong.
+      guard isOurs, used.insert(next).inserted, let description = try? describePackage(next, paths: paths) else { continue }
+      pending += description.localDependencyPaths.map(ValidationPaths.canonical)
+    }
+    let output = used.sorted().compactMap { manifestOutput[$0] }.joined(separator: "\n")
+    try runner.checkWarnings(in: output, summary: "check package manifests", logPath: paths.logPath("manifests"))
+  }
+
+  /// Reads a package's targets and products with `swift package describe`, and notes what the compiler said about its
+  /// manifest.
+  ///
+  /// SwiftPM caches compiled manifests for the whole user account, and would not repeat the warnings of one that any
+  /// earlier command had read.
   private func describePackage(_ packageDir: String, paths: ValidationPaths) throws -> SwiftPackageDescription {
-    try discovered("describe \(packageDir)") {
-      let result = try process.capture(swiftPMCommand(["package"], packageDir: packageDir, paths: paths) + ["describe", "--type", "json"])
+    let described = try discovered("describe \(packageDir)") {
+      let result = try process.capture(swiftPMCommand(["package"], packageDir: packageDir, paths: paths) + ["--manifest-cache", "none", "describe", "--type", "json"])
       guard result.status == 0 else {
         let output = result.stdout + "\n" + result.stderr
         let details = ValidationOutput.failureDiagnostics(output).joined(separator: "\n")
@@ -888,7 +918,9 @@ final class ValidationTool {
         }
         throw ToolError("Failed to describe Swift package at \(packageDir):\n\(details)")
       }
-      return try JSONDecoder().decode(SwiftPackageDescription.self, from: Data(result.stdout.utf8))
+      return DescribedPackage(description: try JSONDecoder().decode(SwiftPackageDescription.self, from: Data(result.stdout.utf8)), manifestOutput: result.stderr)
     }
+    manifestOutput[ValidationPaths.canonical(packageDir)] = described.manifestOutput
+    return described.description
   }
 }

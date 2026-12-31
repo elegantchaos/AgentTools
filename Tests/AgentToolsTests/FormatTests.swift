@@ -20,10 +20,11 @@ struct FormatTests {
     }
     let excluded = [".github/workflows/excluded.yml"]
     #expect(try FormatTool.workflowFiles(repoPath: repo.path, excluding: excluded) == [".github/workflows/test.yaml", ".github/workflows/test.yml"])
-    let strict = FormatTool(repoPath: repo.path, check: true, excluded: excluded, outputMode: .filtered)
-    try strict.run(actionlint: nil)
-    #expect(throws: ToolError.self) { try strict.run(actionlint: "/usr/bin/false") }
-    try FormatTool(repoPath: repo.path, check: false, excluded: excluded, outputMode: .filtered).run(actionlint: "/usr/bin/false")
+    for check in [true, false] {
+      let tool = FormatTool(repoPath: repo.path, check: check, excluded: excluded, outputMode: .filtered)
+      try tool.run(actionlint: nil)
+      #expect(throws: ToolError.self, "actionlint reports findings with status 1") { try tool.run(actionlint: "/usr/bin/false") }
+    }
   }
 
   @Test func selectsTrackedAndUntrackedSwiftFiles() throws {
@@ -85,12 +86,20 @@ struct FormatTests {
     )
   }
 
-  @Test(arguments: [
-    (false, ["swift", "format", "lint", "--parallel", "A.swift"]),
-    (true, ["swift", "format", "lint", "--parallel", "--strict", "A.swift"]),
-  ])
-  func lintIsStrictOnlyWhenChecking(strict: Bool, expected: [String]) {
-    #expect(FormatTool.lintArguments(["A.swift"], strict: strict) == expected)
+  /// A name is a finding that formatting cannot fix, and both modes run the real linter.
+  @Test(arguments: [true, false])
+  func lintFailsOnFindings(check: Bool) throws {
+    let repo = try makeTemporaryRepo()
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let file = repo.appendingPathComponent("A.swift")
+    let tool = FormatTool(repoPath: repo.path, check: check, excluded: [], outputMode: .quiet)
+
+    try write("let   bad_name = 1\n", to: file)
+    #expect(throws: ToolError.self) { try tool.run(actionlint: nil) }
+    #expect(try String(contentsOf: file, encoding: .utf8) == (check ? "let   bad_name = 1\n" : "let bad_name = 1\n"))
+
+    try write("let goodName = 1\n", to: file)
+    try tool.run(actionlint: nil)
   }
 
   @Test func checkDefaultsToOff() throws {

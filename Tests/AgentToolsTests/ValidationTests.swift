@@ -49,8 +49,8 @@ struct ValidationTests {
 
     #expect(packages.contains(repoURL.path))
     #expect(packages.contains(nestedURL.path))
-    #expect(!packages.contains(fixtureURL.path))
-    #expect(!packages.contains(indexBuildPackageURL.path))
+    #expect(packages.contains(fixtureURL.path) == false)
+    #expect(packages.contains(indexBuildPackageURL.path) == false)
   }
 
   /// Ignored directories are not part of the project, even when some of their files were committed regardless.
@@ -191,10 +191,9 @@ struct ValidationTests {
     #expect(runner.plannedCommands == [["false"]])
   }
 
-  @Test func invalidOutputModeThrows() {
-    #expect(throws: (any Error).self) {
-      _ = try ValidateCommand.parse(["--output", "loud"])
-    }
+  @Test func invalidOutputModeThrows() throws {
+    let error = try #require(throws: (any Error).self) { try ValidateCommand.parse(["--output", "loud"]) }
+    #expect(ValidateCommand.message(for: error).contains("'loud' is invalid for '--output"))
   }
 
   @Test func defaultsLeaveSchemesAndPlatformsToDiscovery() throws {
@@ -294,6 +293,7 @@ struct ValidationTests {
     ("remark: compiled module was created by a different version of the compiler", nil),
     ("warning: /Users/me/Library/org.swift.swiftpm/configuration is not accessible or not writable, disabling user-level cache features.", nil),
     ("CompileSwift normal arm64 MyFile.swift", nil),
+    ("/tmp/A.swift:1:1: \u{1B}[1;33mwarning: \u{1B}[1;39munused\u{1B}[0;0m", "/tmp/A.swift:1:1: warning: unused"),
   ])
   func filteredValidationLineBehavior(line: String, expected: String?) {
     #expect(ValidationOutput.filteredLine(line) == expected)
@@ -306,6 +306,7 @@ struct ValidationTests {
 
   @Test(arguments: [
     ("/tmp/A.swift:1:1: warning: unused", true),
+    ("/tmp/A.swift:1:1: \u{1B}[1;33mwarning: \u{1B}[1;39munused\u{1B}[0;0m", true),
     ("warning: 'core': found 1 file(s) which are unhandled", true),
     ("ld: warning: object file was built for a newer macOS version", true),
     ("2026-09-25 appintentsmetadataprocessor[1:2] warning: Metadata extraction skipped.", true),
@@ -317,6 +318,23 @@ struct ValidationTests {
   ])
   func onlyDiagnosticWarningsCount(line: String, expected: Bool) {
     #expect(ValidationOutput.containsWarnings(line) == expected)
+  }
+
+  /// One stray byte, such as from a test that prints binary data, must not lose the rest of the output.
+  @Test func outputThatIsNotTextKeepsItsWarnings() {
+    let state = ValidationStreamState()
+    state.append(Data([0xFF, 0x0A]) + Data("/tmp/A.swift:1:1: warning: unused\n".utf8), outputMode: .quiet)
+    #expect(ValidationOutput.containsWarnings(state.outputString()))
+  }
+
+  /// Output arrives in chunks of any size, so one can end in the middle of a character.
+  @Test func aCharacterSplitBetweenChunksIsShown() {
+    let state = ValidationStreamState()
+    let line = Data("/tmp/Café.swift:1:1: warning: unused\n".utf8)
+    for chunk in [line.prefix(9), line.dropFirst(9)] {
+      state.append(chunk, outputMode: .filtered)
+    }
+    #expect(state.drainFilteredLines() == ["/tmp/Café.swift:1:1: warning: unused"])
   }
 
   @Test func extractedFailureDiagnosticsPreferErrorBlock() {

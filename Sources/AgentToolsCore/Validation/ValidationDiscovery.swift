@@ -48,6 +48,16 @@ enum ValidationDiscovery {
     container(override: override, suffix: ".xcodeproj", markers: projectFiles, repoPath: repoPath)
   }
 
+  /// Returns the names of every Xcode project in the repository.
+  static func projectNames(repoPath: String) -> Set<String> {
+    var names: Set<String> = []
+    func isProjectFile(_ file: URL) -> Bool { projectFiles.contains(file.lastPathComponent) }
+    walk(repoPath, matching: isProjectFile) { _, file in
+      names.insert(file.deletingLastPathComponent().deletingPathExtension().lastPathComponent)
+    }
+    return names
+  }
+
   /// Returns `true` when a repository-relative path lies inside a `Resources` directory under `Tests`, where fixtures live.
   static func isInTestResources(_ path: String) -> Bool {
     let parts = path.split(separator: "/").map { $0.lowercased() }

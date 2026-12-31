@@ -14,15 +14,16 @@ struct FormatCommand: AsyncParsableCommand {
     abstract: "Format and lint every Swift file in a repository.",
     discussion: """
       Run from the repository root. Formats every tracked and untracked, non-ignored Swift file in place with \
-      swift format, then lints them and reports any findings without failing. Swift files inside a Resources \
+      swift format, then lints them and fails on any finding that formatting did not fix. Swift files inside a Resources \
       directory under Tests are treated as fixtures and skipped; other files can opt out with a \
       `// swift-format-ignore-file` comment, and paths can be excluded with format.exclude in .agt/config.json. \
-      When installed, actionlint checks GitHub Actions workflows. With --check, modifies nothing and fails on any finding.
+      When installed, actionlint checks GitHub Actions workflows, and its findings fail too. With --check, lints without \
+      modifying anything.
       """
   )
 
-  /// Whether to lint strictly without modifying files.
-  @Flag(help: "Lint without modifying files, failing on any finding.")
+  /// Whether to lint without modifying files.
+  @Flag(help: "Lint without modifying files.")
   var check = false
 
   /// Terminal output options.

@@ -19,6 +19,8 @@ final class StepRunner {
   private(set) var plannedCommands: [[String]] = []
   /// Checked while a step runs; when it returns `true`, the step's command is interrupted.
   var shouldStop: (() -> Bool)?
+  /// Judges the warnings of steps that build our code. Runners that only format, lint or resolve dependencies have none.
+  var warnings: WarningGate?
 
   /// Creates a runner for commands in `repoPath`; with `planOnly`, steps are listed instead of run.
   init(repoPath: String, outputMode: ValidateOutputMode, planOnly: Bool = false) {
@@ -27,8 +29,9 @@ final class StepRunner {
     self.planOnly = planOnly
   }
 
-  /// Runs one logged step, recording PASS or FAIL and throwing on failure. A step that fails after `shouldStop` asked
-  /// it to stop is recorded as STOP instead.
+  /// Runs one logged step, recording PASS or FAIL and throwing on failure. A command that succeeds still fails the step
+  /// when `warnings` finds some in our own code. A step that fails after `shouldStop` asked it to stop is recorded as
+  /// STOP instead.
   ///
   /// `display` replaces the arguments when echoing the command, for commands whose full argument list is too long to show.
   ///
@@ -52,7 +55,22 @@ final class StepRunner {
     if let workingDirectory {
       print("  in \(workingDirectory)")
     }
+    if try warnings?.stepWillStart() == true {
+      print("Building from scratch: earlier build products could hide warnings, which compilers do not repeat.")
+    }
     let result = try process.runLogged(arguments, logPath: logPath, outputMode: outputMode, shouldStop: shouldStop)
+    let review: WarningReview
+    do {
+      review = try warnings?.stepDidFinish(output: result.output) ?? WarningReview()
+    } catch {
+      print("Cannot tell whether this project allows the warnings: \(error)")
+      guard result.status != 0 || warnings?.failsSteps != true else {
+        print("log: \(logPath)")
+        record(summary, status: .fail, warningsPresent: result.warningsPresent, logPath: logPath)
+        throw error
+      }
+      review = WarningReview()
+    }
 
     guard result.status == 0 else {
       if shouldStop?() == true {
@@ -73,10 +91,37 @@ final class StepRunner {
       throw ToolError("Command failed with exit code \(result.status): /usr/bin/env \(command)")
     }
 
+    guard review.failures.isEmpty || warnings?.failsSteps != true else {
+      throw failure(review, summary: summary, logPath: logPath)
+    }
+
+    for line in review.allowedLines {
+      print(line)
+    }
     record(summary, status: .pass, warningsPresent: result.warningsPresent, logPath: logPath)
     if result.warningsPresent || outputMode == .quiet {
       print("log: \(logPath)")
     }
+  }
+
+  /// Fails when output captured before the first step, such as from reading manifests, has warnings in our own code.
+  ///
+  /// Records a step only for a failure, and saves the output as its log.
+  func checkWarnings(in output: String, summary: String, logPath: String) throws {
+    guard let review = try warnings?.check.review(output), !review.failures.isEmpty else { return }
+    try Data(output.utf8).write(to: URL(filePath: logPath))
+    throw failure(review, summary: summary, logPath: logPath)
+  }
+
+  /// Lists the warnings to fix, records the step as failed because of them, and returns the error to throw.
+  private func failure(_ review: WarningReview, summary: String, logPath: String) -> ToolError {
+    for line in review.failureLines(relativeTo: process.workingDirectory) {
+      print(line)
+    }
+    print("log: \(logPath)")
+    record(summary, status: .fail, warningsPresent: true, logPath: logPath)
+    let count = review.failures.count
+    return ToolError("\(count) warning\(count == 1 ? "" : "s") in this project's own code, which must build without any.")
   }
 
   /// Records a step result and prints its status line.

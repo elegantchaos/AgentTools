@@ -22,7 +22,9 @@ struct ValidateCommand: AsyncParsableCommand {
       Xcode project, in that order of preference. Package discovery skips paths that Git ignore rules match, \
       even when some of their files are tracked. A product scheme's test plan named "Full Validation" is \
       used when present. Local packages whose tests the product schemes run need no steps of their own; others are \
-      named in a warning and tested separately. Validation never modifies source; run agt format first. \
+      named in a warning and tested separately. Warnings about files, projects or packages in the repository, including \
+      its submodules, fail validation, unless the package target's own settings allow that group with \
+      .treatWarning(_:as:). Warnings from fetched dependencies do not. Validation never modifies source; run agt format first. \
       Build products and logs are written to .build/agt; downloads use SwiftPM's and Xcode's standard caches. \
       Inside another sandbox, such as an agent's, SwiftPM's and Xcode's own sandboxes are turned off. \
       Discovery results, such as package descriptions and scheme destinations, are cached in .build/agt \
