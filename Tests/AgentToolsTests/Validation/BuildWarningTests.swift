@@ -47,6 +47,38 @@ struct BuildWarningTests {
     #expect(BuildWarning.all(in: line).isEmpty)
   }
 
+  /// Swift allows `#warning("")`, and generated code can use `#sourceLocation` to name its template by a relative path.
+  @Test(arguments: [
+    ("/repo/A.swift:1:1: warning: ", BuildWarning(subject: .file("/repo/A.swift", position: ":1:1"), message: "", group: nil)),
+    ("Mapped.template:3:21: warning: unused", BuildWarning(subject: .file("Mapped.template", position: ":3:21"), message: "unused", group: nil)),
+  ])
+  func unusualCompilerWarning(line: String, expected: BuildWarning) {
+    #expect(BuildWarning.all(in: line + "\n") == [expected])
+  }
+
+  /// SwiftPM puts the package's name before a warning from compiling its manifest.
+  @Test func manifestWarning() {
+    let warnings = BuildWarning.all(in: "warning: 'kit': /repo/Package.swift:4:12: warning: 'old()' is deprecated [#DeprecatedDeclaration]")
+    #expect(warnings == [BuildWarning(subject: .file("/repo/Package.swift", position: ":4:12"), message: "'old()' is deprecated", group: "DeprecatedDeclaration")])
+  }
+
+  /// A warning in code that a macro wrote names the macro. The file that used the macro follows, after any macros between.
+  @Test(arguments: [
+    "`- /repo/Model.swift:3:66: note: expanded code originates here",
+    "`- macro expansion @Outer:1:2: note: expanded code originates here\n`- /repo/Model.swift:3:66: note: expanded code originates here",
+  ])
+  func macroWarningIsAboutTheFileThatUsedIt(origin: String) {
+    let output = "macro expansion @ObservationTracked:2:20: warning: 'Old' is deprecated [#DeprecatedDeclaration]\n\(origin)\n3 | @Observable class Model {}\n"
+    #expect(BuildWarning.all(in: output) == [BuildWarning(subject: .file("/repo/Model.swift", position: ":3:66"), message: "'Old' is deprecated", group: "DeprecatedDeclaration")])
+  }
+
+  /// Compiling finishes before the first test starts, and after that a test can print anything.
+  @Test(arguments: ["Testing started", "Test Suite 'All tests' started at 2026-12-31 14:22:47.554.", "􀟈  Test run started.", "◇ Test run started."])
+  func outputFromTestsIsIgnored(start: String) {
+    let output = "/repo/T.swift:1:1: warning: real\nBuild complete! (5.77 secs)\n\(start)\n/repo/T.swift:2:1: warning: printed\n"
+    #expect(BuildWarning.all(in: output).map(\.message) == ["real"])
+  }
+
   /// Building for several platforms or architectures repeats each warning.
   @Test func repeatedWarningsCountOnce() {
     let first = "/repo/A.swift:1:1: warning: first"

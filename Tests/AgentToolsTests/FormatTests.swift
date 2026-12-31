@@ -86,9 +86,20 @@ struct FormatTests {
     )
   }
 
-  /// Without `--strict`, swift-format reports most findings as warnings and exits successfully.
-  @Test func lintFailsOnFindings() {
-    #expect(FormatTool.lintArguments(["A.swift"]) == ["swift", "format", "lint", "--parallel", "--strict", "A.swift"])
+  /// A name is a finding that formatting cannot fix, and both modes run the real linter.
+  @Test(arguments: [true, false])
+  func lintFailsOnFindings(check: Bool) throws {
+    let repo = try makeTemporaryRepo()
+    defer { try? FileManager.default.removeItem(at: repo) }
+    let file = repo.appendingPathComponent("A.swift")
+    let tool = FormatTool(repoPath: repo.path, check: check, excluded: [], outputMode: .quiet)
+
+    try write("let   bad_name = 1\n", to: file)
+    #expect(throws: ToolError.self) { try tool.run(actionlint: nil) }
+    #expect(try String(contentsOf: file, encoding: .utf8) == (check ? "let   bad_name = 1\n" : "let bad_name = 1\n"))
+
+    try write("let goodName = 1\n", to: file)
+    try tool.run(actionlint: nil)
   }
 
   @Test func checkDefaultsToOff() throws {

@@ -49,8 +49,8 @@ struct ValidationTests {
 
     #expect(packages.contains(repoURL.path))
     #expect(packages.contains(nestedURL.path))
-    #expect(!packages.contains(fixtureURL.path))
-    #expect(!packages.contains(indexBuildPackageURL.path))
+    #expect(packages.contains(fixtureURL.path) == false)
+    #expect(packages.contains(indexBuildPackageURL.path) == false)
   }
 
   /// Ignored directories are not part of the project, even when some of their files were committed regardless.
@@ -191,10 +191,9 @@ struct ValidationTests {
     #expect(runner.plannedCommands == [["false"]])
   }
 
-  @Test func invalidOutputModeThrows() {
-    #expect(throws: (any Error).self) {
-      _ = try ValidateCommand.parse(["--output", "loud"])
-    }
+  @Test func invalidOutputModeThrows() throws {
+    let error = try #require(throws: (any Error).self) { try ValidateCommand.parse(["--output", "loud"]) }
+    #expect(ValidateCommand.message(for: error).contains("'loud' is invalid for '--output"))
   }
 
   @Test func defaultsLeaveSchemesAndPlatformsToDiscovery() throws {

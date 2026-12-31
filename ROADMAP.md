@@ -1,6 +1,6 @@
 # AgentTools Roadmap
 
-Roadmap for Sam's curation. Last reconciled: **28 December 2026**.
+Roadmap for Sam's curation. Last reconciled: **31 December 2026**.
 
 This overview tracks current priorities, follow-up work and return points for `agt`. Shared guidance that uses `agt` is tracked in the [Agents roadmap](https://github.com/elegantchaos/Agents/blob/main/ROADMAP.md).
 

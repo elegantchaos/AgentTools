@@ -8,12 +8,12 @@ import Foundation
 /// Picks out the warnings in build output that are about this checkout's own code.
 ///
 /// Our code is every file in the checkout, including submodules, and the projects and packages there. Dependencies that a
-/// build fetches live under `.build`, and are not ours to fix.
+/// build fetches live under `.build`, and are not ours to fix. The packages that a run was asked to validate make no
+/// difference.
 struct WarningCheck {
   /// Checkout that holds our code.
   let repoPath: String
-  /// Directories of the checkout's own packages.
-  let packageDirs: [String]
+
   /// Returns the exceptions that the package in a directory makes. Asked only when a warning might need one.
   var exceptions: (_ packageDir: String) throws -> [WarningException] = { _ in [] }
 
@@ -21,7 +21,16 @@ struct WarningCheck {
   func review(_ output: String) throws -> WarningReview {
     var review = WarningReview()
     var known: [String: [WarningException]] = [:]
-    for warning in BuildWarning.all(in: output) where isOurs(warning) {
+    lazy var packages = packageNames
+    lazy var projects = ValidationDiscovery.projectNames(repoPath: repoPath)
+    for warning in BuildWarning.all(in: output) {
+      let isOurs =
+        switch warning.subject {
+          case .file(let path, _): isOurs(path: path)
+          case .target(_, let project): projects.contains(project) || packages.contains(project.lowercased())
+          case .package(let identity): packages.contains(identity.lowercased())
+        }
+      guard isOurs else { continue }
       if let exception = try exception(for: warning, known: &known) {
         review.allowed[exception, default: 0] += 1
       } else {
@@ -31,22 +40,20 @@ struct WarningCheck {
     return review
   }
 
-  /// Whether a warning is about a file or package that belongs to this checkout.
-  private func isOurs(_ warning: BuildWarning) -> Bool {
-    switch warning.subject {
-      case .file(let path, _):
-        guard let relative = ValidationPaths.path(path, relativeTo: repoPath) else { return false }
-        return !relative.split(separator: "/").contains(".build")
-      case .target(_, let project):
-        return isOurPackage(project) || ValidationDiscovery.projectNames(repoPath: repoPath).contains(project)
-      case .package(let identity):
-        return isOurPackage(identity)
-    }
+  /// Whether a file belongs to this checkout. Tools give a relative path only for our own sources, since they silence
+  /// the warnings in fetched packages.
+  private func isOurs(path: String) -> Bool {
+    guard path.hasPrefix("/") else { return true }
+    guard let relative = ValidationPaths.path(path, relativeTo: repoPath) else { return false }
+    return !relative.split(separator: "/").contains(".build")
   }
 
-  /// Whether a package in this checkout has a name. SwiftPM names a package after its directory, in lower case.
-  private func isOurPackage(_ name: String) -> Bool {
-    packageDirs.contains { URL(filePath: $0).lastPathComponent.lowercased() == name.lowercased() }
+  /// The names of every package in the checkout. SwiftPM names a package after its directory, in lower case.
+  private var packageNames: Set<String> {
+    Set(
+      ValidationDiscovery.packageDirectories(repoPath: repoPath, overrides: nil, recursive: true)
+        .map { URL(filePath: $0).lastPathComponent.lowercased() }
+    )
   }
 
   /// Returns the exception that covers a warning, reading each package's exceptions once into `known`.
@@ -54,7 +61,7 @@ struct WarningCheck {
     guard let group = warning.group, case .file(let path, _) = warning.subject, let package = packageDirectory(of: path) else { return nil }
     let candidates = try known[package] ?? exceptions(package)
     known[package] = candidates
-    return candidates.first { $0.group == group && ValidationPaths.path(path, relativeTo: $0.directory) != nil }
+    return candidates.first { $0.covers(group: group, path: path) }
   }
 
   /// Returns the directory of the package that holds a file, which is the nearest one above it with a manifest.

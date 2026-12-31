@@ -43,7 +43,8 @@ struct ValidationPaths {
   static func prepare(repoPath: String, clean: Bool) throws -> ValidationPaths {
     let paths = ValidationPaths(repoPath: repoPath)
     let fileManager = FileManager.default
-    if clean {
+    if clean, fileManager.fileExists(atPath: paths.root) {
+      try paths.checkNotRedirected()
       let kept = Set([paths.backgroundDirectory, paths.lockPath].map { URL(fileURLWithPath: $0).lastPathComponent })
       for item in (try? fileManager.contentsOfDirectory(atPath: paths.root)) ?? [] where !kept.contains(item) {
         try? fileManager.removeItem(atPath: "\(paths.root)/\(item)")
@@ -59,13 +60,25 @@ struct ValidationPaths {
 
   /// Removes build products and intermediates, keeping the dependencies that Xcode and SwiftPM have already checked out.
   ///
-  /// Only recognised dependency state is kept, so a kind of build output this does not know about cannot survive.
+  /// Only recognised dependency state is kept, so a kind of build output this does not know about cannot survive. A
+  /// directory that is a symbolic link is unlinked, and what it points at is left alone.
   func discardProducts() throws {
+    let files = FileManager.default
+    try checkNotRedirected()
     for name in Self.productDirectories {
       let directory = "\(root)/\(name)"
-      if FileManager.default.fileExists(atPath: directory) {
-        try Self.discardProducts(in: directory)
+      switch try? files.attributesOfItem(atPath: directory)[.type] as? FileAttributeType {
+        case .typeDirectory?: try Self.discardProducts(in: directory)
+        case nil: continue
+        default: try files.removeItem(atPath: directory)
       }
+    }
+  }
+
+  /// Refuses to clean output that a symbolic link has put somewhere else, where the files may not be ours.
+  private func checkNotRedirected() throws {
+    guard Self.resolved(root) == Self.resolved(repoPath) + "/.build/agt" else {
+      throw ToolError("Refusing to clean build output redirected by a symbolic link: \(root). Remove the link, or empty that directory yourself.")
     }
   }
 
@@ -144,6 +157,11 @@ struct ValidationPaths {
     return path
   }
 
+  /// Resolves symbolic links and canonicalises `/private`, which Foundation strips only from paths that exist.
+  static func resolved(_ path: String) -> String {
+    canonical(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
+  }
+
   /// Returns the log file path for a step, using a filesystem-safe form of its name.
   func logPath(_ name: String) -> String {
     "\(logRoot)/\(name.replacingOccurrences(of: "[^A-Za-z0-9]+", with: "_", options: .regularExpression)).log"
@@ -152,12 +170,14 @@ struct ValidationPaths {
 
 extension ValidationPaths {
   /// Whether the builds that made the products printed warnings that a later build, reusing them, would not repeat.
-  enum ProductRecord: Codable, Equatable {
+  enum ProductRecord: String, Codable {
     /// Every build finished, and none left a warning that needs fixing.
     case checked
-    /// A build left a warning that needs fixing.
-    case warned
-    /// A build that writes to `log` is running, or was killed.
-    case building(log: String)
+
+    /// A build is running. If none is, one was killed, and nothing says which warnings it gave.
+    case building
+
+    /// A build left a warning that needs fixing, or added to products that were already in doubt.
+    case untrusted
   }
 }

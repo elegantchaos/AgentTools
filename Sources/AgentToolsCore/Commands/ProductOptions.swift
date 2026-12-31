@@ -62,9 +62,9 @@ struct ProductOptions: ParsableArguments {
     defer { withExtendedLifetime(lock) {} }
     let paths = try ValidationPaths.prepare(repoPath: root, clean: false)
     let runner = StepRunner(repoPath: root, outputMode: .filtered)
-    // Validation reuses these products, so it needs to know about any warnings that this build prints.
-    runner.warnings = WarningGate(paths: paths, check: WarningCheck(repoPath: root, packageDirs: []), failsSteps: false)
     let sandbox = try EnclosingSandbox.detect(using: runner.process)
+    // Validation reuses these products, so it needs to know about any warnings that this build prints.
+    runner.warnings = WarningGate(paths: paths, process: runner.process, disableSandbox: sandbox.isNested, failsSteps: false)
     /// Returns the command that builds the scheme, signed when the product can run here or in a simulator.
     func command(quiet: Bool) -> [String] {
       ValidationPlan.xcodebuildArguments(
