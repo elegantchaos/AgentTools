@@ -58,6 +58,7 @@ struct PlannedStep: Equatable {
 /// its test plan named Full Validation when it has one. A package whose tests a product scheme already runs gets no
 /// steps of its own. Other packages' tests run through a shared container scheme for the package when one lists its
 /// tests; otherwise with SwiftPM on macOS, and with `xcodebuild` in the package's own directory on other platforms.
+/// They run only on the platforms the package's manifest declares, when it declares any.
 enum ValidationPlan {
   /// Returns the packages whose tests run: those with tests that the product uses, in the repository or in a submodule
   /// the policy includes, and not excluded by name.
@@ -166,7 +167,8 @@ enum ValidationPlan {
       for scheme in productTests where !containerSchemes.contains(scheme) {
         containerSchemes.append(scheme)
       }
-      for package in tested where !usesSwiftPM(platform) {
+      let supported = tested.filter { $0.supports(platform) }
+      for package in supported where !usesSwiftPM(platform) {
         if let scheme = package.scheme, !containerSchemes.contains(scheme) {
           containerSchemes.append(scheme)
         }
@@ -182,7 +184,7 @@ enum ValidationPlan {
         )
       }
 
-      for package in tested where package.scheme == nil || usesSwiftPM(platform) {
+      for package in supported where package.scheme == nil || usesSwiftPM(platform) {
         let summary = "test \(package.name) (\(platform.rawValue))"
         let logName = "test_\(package.name)_\(platform.rawValue)"
         if platform == .macOS {
@@ -210,6 +212,11 @@ enum ValidationPlan {
         } else {
           steps.append(PlannedStep(title: "", summary: "\(summary) (no Xcode scheme for the package)", arguments: [], logName: "", skipped: true))
         }
+      }
+
+      for package in tested where !package.supports(platform) && !productTests.contains(where: { $0 == package.scheme }) {
+        let declared = package.platforms.map(\.rawValue).joined(separator: ", ")
+        steps.append(PlannedStep(title: "", summary: "test \(package.name) (\(platform.rawValue)) (the package declares only \(declared))", arguments: [], logName: "", skipped: true))
       }
     }
     return steps

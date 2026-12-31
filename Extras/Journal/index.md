@@ -1,5 +1,6 @@
 # Development Journal
 
+- [2026-12-30 Package Platforms and Workspace Groups](2026-12-30-package-platforms.md) — Separate package tests follow the platforms a manifest declares, and packages inside workspace groups count as members.
 - [2026-12-28 Automatic Validation Baselines](2026-12-28-automatic-baseline.md) — Fetch upstream main and pin the comparison without moving a checkout.
 - [2026-12-28 OpenCode Skills](2026-12-28-opencode-skills.md) — `agt refresh` links the shared plugins' skills into OpenCode as `plugin:skill`, and removes links to retired ones.
 - [2026-12-28 Keep the Local Claude Profile in XDG Data](2026-12-28-claude-xdg.md) — Store the isolated Claude profile under the XDG data directory.
