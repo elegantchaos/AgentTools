@@ -8,7 +8,7 @@ Validation gives fast feedback during editing and records broader evidence for a
 
 - **Development worktree** means the checkout where a person or agent edits the project. This includes the primary checkout.
 - **Validation worktree** means the AgentTools-owned, detached checkout dedicated to change-scoped and full validation for one development worktree.
-- **Baseline**. For committed validation, fetch `main` from `origin` when configured. If the fetch fails, warn and use the available refs. Pin and report the merge base of the requested commit and local `main`, using `origin/main` when local `main` is absent or strictly behind. Keep local `main` if the branches diverge.
+- **Baseline** means the commit that change-scoped and full validation measure changes from: the merge base of the requested commit and `main`.
 
 ## Request and scope
 
@@ -23,6 +23,8 @@ Formatting and linting belong to `agt format`. Validation builds and tests the i
 Callers that require full coverage select `--full` explicitly.
 
 Change-scoped and full requests require a clean development worktree, including clean submodules. Every submodule commit must be on a remote branch, because the validation worktree fetches submodules from their remotes; admission refuses a commit that exists only locally. Staged, unstaged and untracked changes must be resolved before admission. Ignored machine settings are handled separately from source inputs. AgentTools pins the requested commit before execution or handoff to a background worker. Later edits and branch switches in the development worktree have no effect on the inputs.
+
+AgentTools pins the baseline along with the requested commit, and reports it. It first fetches `main` from `origin`, when that remote is configured. If the fetch fails, it warns and uses the refs it already has. The comparison uses local `main`, unless that is absent or strictly behind `origin/main`, in which case it uses `origin/main`. When the two have diverged, it keeps local `main`.
 
 Validation selects the configured workspace, project or package, schemes, platforms and package policy. Command-line options override machine-local settings, which override committed project settings. The effective machine-local settings come from the requesting development worktree. Project-relative paths for committed validation resolve against the validation snapshot. An override that would read live project sources outside that snapshot must be rejected or resolved inside it.
 
