@@ -21,3 +21,5 @@ Mint builds `agt` from source as the root package, so warnings are errors there 
 ## Records
 
 The roadmap and the journal index had fallen behind. The roadmap now lists what is merged and waiting for a release, and the draft decision on `agt script` (0005), which was missing. Nine index lines described finished work as proposed, open or being prepared, and now say how it ended.
+
+With Sam's agreement, the [Validation Design](../Documentation/Validation%20Design.md) is no longer marked as proposed, says that warnings in our own code fail a build, and asks only about sharing the dedicated validation simulators.

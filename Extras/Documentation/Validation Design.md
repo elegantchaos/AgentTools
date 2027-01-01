@@ -1,7 +1,5 @@
 # Validation Design
 
-**Status:** Proposed
-
 Validation gives fast feedback during editing and records broader evidence for a committed change. Targeted validation builds the live development checkout. Change-scoped and full validation build a pinned commit in a persistent validation worktree paired with the development checkout that requested it. The pairing lets separate tasks validate concurrently and lets each task reuse its own build outputs.
 
 ## Terminology
@@ -52,6 +50,10 @@ Full validation selects its scope independently of the changed paths. It builds 
 
 A product scheme runs its `Full Validation` test plan when present and otherwise runs its default tests. A local package is covered by a product scheme when it is a workspace member and the scheme or test plan runs all its test targets in full. Eligible packages with incomplete coverage are reported and tested separately. A separate package test uses a shared workspace scheme only if it provides complete coverage. Otherwise it uses the package's own context. Package exclusions and submodule policy govern separate package testing. With `testSubmodules: changed`, the default, full validation tests eligible submodule packages whose commit moved between the baseline and the requested commit, and all of them when no baseline exists. `always` tests every eligible submodule package, and `never` omits their separate test steps. Tests already selected by a product scheme still run through that scheme. Non-host tests use an eligible simulator, with unavailable destinations reported as skips.
 
+### Warnings
+
+A build step fails when code in the checkout builds with a warning. This covers every package and Xcode project in the checkout, including submodules, package manifests and project settings. Warnings from downloaded dependencies and from tools are reported and do not fail the step. A package target can allow a group of warnings in its manifest, and the run names each exception it used. Compilers do not repeat warnings for products they reuse, so products that cannot be trusted to be free of warnings are discarded before the next build.
+
 ## Background runs and evidence
 
 Foreground and background execution use the same scope selection. A background request runs the change-scoped plan by default and the full plan when it explicitly requests full scope. Status and wait address the requesting development worktree's background run. A newer change-scoped or full request may supersede a background run for that pair under the ownership rules above. Replacement never crosses pair boundaries.
@@ -60,7 +62,7 @@ Results identify the checked commit, scope and outcome. The step summary and log
 
 ## Open questions
 
-- Do Xcode's default DerivedData settings guarantee isolation across validation worktrees? Can concurrent tests safely share a simulator, or does simulator execution need separate coordination?
+- Do Xcode's default DerivedData settings guarantee isolation across validation worktrees? Can concurrent validation runs safely share the validation simulators?
 - How are paired worktrees retired after a development worktree is removed, and what setup or recovery path works when an agent sandbox protects linked-worktree metadata?
 
 ## Related decisions
