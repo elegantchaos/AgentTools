@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/elegantchaos/AgentTools/actions/workflows/Tests.yml/badge.svg)](https://github.com/elegantchaos/AgentTools/actions/workflows/Tests.yml)
 [![Latest release](https://img.shields.io/github/v/release/elegantchaos/AgentTools)](https://github.com/elegantchaos/AgentTools/releases)
-[![Swift 6.2](https://img.shields.io/badge/swift-6.2-F05138.svg)](https://swift.org)
+[![Swift 6.4](https://img.shields.io/badge/swift-6.4-F05138.svg)](https://swift.org)
 ![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 
 Command-line tools for agent-driven development: maintenance for the shared [Agents](https://github.com/elegantchaos/Agents) repository, and standard formatting and validation for Swift repositories.
